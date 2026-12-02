@@ -2,6 +2,7 @@ autoDedupe: true
 
 overrides:
   minimatch: ^11.0.3
+  cross-spawn: ^7.1.2
 
 minimumReleaseAgeExclude:
   - knip@6.50.0

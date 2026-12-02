@@ -17,7 +17,7 @@ name = "trace_deck_lib"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.6", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }

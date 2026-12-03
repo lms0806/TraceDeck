@@ -41,5 +41,6 @@ minimumReleaseAgeExclude:
   - '@tauri-apps/plugin-dialog@2.9.0'
   - globster@1.0.0
   - '@vitejs/plugin-react@6.3.1'
+  - prettier@3.10.2
 
 minimumReleaseAgeExcludePrune: true

@@ -5,7 +5,7 @@ overrides:
   cross-spawn: ^7.1.2
 
 minimumReleaseAgeExclude:
-  - knip@6.50.0
+  - knip@6.51.0
   - lucide-react@1.87.0
   - '@tauri-apps/api@2.13.0'
   - '@tauri-apps/cli-darwin-arm64@2.13.0'

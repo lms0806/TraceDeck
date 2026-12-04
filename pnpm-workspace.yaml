@@ -5,7 +5,7 @@ overrides:
   cross-spawn: ^7.1.2
 
 minimumReleaseAgeExclude:
-  - knip@6.51.0
+  - knip@6.51.1
   - lucide-react@1.87.0
   - '@tauri-apps/api@2.13.0'
   - '@tauri-apps/cli-darwin-arm64@2.13.0'
@@ -39,7 +39,7 @@ minimumReleaseAgeExclude:
   - '@eslint/config-array@0.23.7'
   - eslint@10.16.0
   - '@tauri-apps/plugin-dialog@2.9.0'
-  - globster@1.0.0
+  - globster@1.0.1
   - '@vitejs/plugin-react@6.3.1'
   - prettier@3.10.2
 

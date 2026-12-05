@@ -1,6 +1,7 @@
 import { Terminal } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { confirm } from "@tauri-apps/plugin-dialog";
 
 import { FileList } from "./browser/FileList";
 import { LogDock } from "./browser/LogDock";
@@ -127,12 +128,16 @@ export function Browser({
 
   async function deleteEntry(entry: Parameters<typeof tail.openFile>[0]) {
     const kind = entry.isDir ? "빈 폴더" : "파일";
-    if (
-      !window.confirm(
-        `“${entry.name}” ${kind}을 삭제할까요? 이 작업은 되돌릴 수 없습니다.`,
-      )
-    )
-      return;
+    const confirmed = await confirm(
+      `“${entry.name}” ${kind}을 삭제할까요? 이 작업은 되돌릴 수 없습니다.`,
+      {
+        title: "원격 항목 삭제",
+        kind: "warning",
+        okLabel: "삭제",
+        cancelLabel: "취소",
+      },
+    );
+    if (!confirmed) return;
     try {
       await invoke("delete_remote_entry", {
         profile,

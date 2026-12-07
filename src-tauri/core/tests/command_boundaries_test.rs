@@ -37,7 +37,7 @@ fn password_authentication_is_rejected_by_every_remote_entry_point() {
         terminal::start_terminal(&profile, hosts, &TerminalSessions::new(), |_| {}).map(|_| ()),
     ];
     for result in results {
-        assert!(matches!(result, Err(message) if message.contains("비밀번호")));
+        assert!(matches!(result, Err(message) if message.message.contains("비밀번호")));
     }
 }
 
@@ -58,7 +58,7 @@ fn file_mutations_reject_control_characters_before_starting_a_process() {
                 .map(|_| ()),
         ];
         for result in results {
-            assert!(matches!(result, Err(message) if message.contains("원격 경로")));
+            assert!(matches!(result, Err(message) if message.message.contains("원격 경로")));
         }
     }
 }
@@ -74,9 +74,9 @@ fn stopping_unknown_sessions_is_idempotent_and_writing_reports_closed_session() 
         assert!(system::stop_remote_system_stream(42, &systems).is_ok());
     }
     assert!(
-        matches!(terminal::write_terminal(42, "test", &terminals), Err(message) if message.contains("종료"))
+        matches!(terminal::write_terminal(42, "test", &terminals), Err(message) if message.message.contains("종료"))
     );
     assert!(
-        matches!(terminal::write_terminal(42, &"x".repeat(16 * 1024 + 1), &terminals), Err(message) if message.contains("16KB"))
+        matches!(terminal::write_terminal(42, &"x".repeat(16 * 1024 + 1), &terminals), Err(message) if message.message.contains("16KB"))
     );
 }

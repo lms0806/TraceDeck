@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader},
@@ -90,7 +91,7 @@ pub fn start_remote_system_stream<F>(
     known_hosts_file: &Path,
     streams: &SystemStreams,
     emit: F,
-) -> Result<u64, String>
+) -> Result<u64, AppError>
 where
     F: Fn(SystemStatusChunk) + Send + 'static,
 {
@@ -100,18 +101,23 @@ where
         .arg(STATUS_COMMAND)
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("서버 상태 스트림을 시작하지 못했습니다: {error}"))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or("서버 상태 스트림 출력을 열지 못했습니다.")?;
+    let mut child = command.spawn().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("서버 상태 스트림을 시작하지 못했습니다: {error}"),
+        )
+    })?;
+    let stdout = child.stdout.take().ok_or_else(|| {
+        AppError::new(
+            ErrorCode::Internal,
+            "서버 상태 스트림 출력을 열지 못했습니다.",
+        )
+    })?;
     let stream_id = streams.next_id.fetch_add(1, Ordering::Relaxed);
     streams
         .children
         .lock()
-        .map_err(|_| "서버 상태 스트림을 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "서버 상태 스트림을 잠글 수 없습니다."))?
         .insert(stream_id, child);
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -125,11 +131,11 @@ where
     Ok(stream_id)
 }
 
-pub fn stop_remote_system_stream(stream_id: u64, streams: &SystemStreams) -> Result<(), String> {
+pub fn stop_remote_system_stream(stream_id: u64, streams: &SystemStreams) -> Result<(), AppError> {
     if let Some(mut child) = streams
         .children
         .lock()
-        .map_err(|_| "서버 상태 스트림을 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "서버 상태 스트림을 잠글 수 없습니다."))?
         .remove(&stream_id)
     {
         let _ = child.kill();
@@ -137,25 +143,27 @@ pub fn stop_remote_system_stream(stream_id: u64, streams: &SystemStreams) -> Res
     Ok(())
 }
 
-fn parse_status_line(line: &str) -> Result<RemoteSystemStatus, String> {
+fn parse_status_line(line: &str) -> Result<RemoteSystemStatus, AppError> {
     let fields = line.split_whitespace().collect::<Vec<_>>();
     if fields.len() != 5 || fields[0] != "STATUS" {
-        return Err("서버 상태를 해석하지 못했습니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "서버 상태를 해석하지 못했습니다.",
+        ));
     }
     Ok(RemoteSystemStatus {
-        cpu_percent: fields[1]
-            .parse()
-            .map_err(|_| "서버 상태를 해석하지 못했습니다.".to_string())?,
-        disk_used_kb: fields[2]
-            .parse()
-            .map_err(|_| "서버 상태를 해석하지 못했습니다.".to_string())?,
-        disk_total_kb: fields[3]
-            .parse()
-            .map_err(|_| "서버 상태를 해석하지 못했습니다.".to_string())?,
-        disk_percent: fields[4]
-            .trim_end_matches('%')
-            .parse()
-            .map_err(|_| "서버 상태를 해석하지 못했습니다.".to_string())?,
+        cpu_percent: fields[1].parse().map_err(|_| {
+            AppError::new(ErrorCode::Validation, "서버 상태를 해석하지 못했습니다.")
+        })?,
+        disk_used_kb: fields[2].parse().map_err(|_| {
+            AppError::new(ErrorCode::Validation, "서버 상태를 해석하지 못했습니다.")
+        })?,
+        disk_total_kb: fields[3].parse().map_err(|_| {
+            AppError::new(ErrorCode::Validation, "서버 상태를 해석하지 못했습니다.")
+        })?,
+        disk_percent: fields[4].trim_end_matches('%').parse().map_err(|_| {
+            AppError::new(ErrorCode::Validation, "서버 상태를 해석하지 못했습니다.")
+        })?,
     })
 }
 

@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -44,30 +45,32 @@ impl ProfileStore {
         &self.profile_file
     }
 
-    pub fn list(&self) -> Result<Vec<ConnectionProfile>, String> {
+    pub fn list(&self) -> Result<Vec<ConnectionProfile>, AppError> {
         restrict_profile_file(&self.profile_file)?;
         if !self.profile_file.exists() {
             return Ok(Vec::new());
         }
-        let content = fs::read_to_string(&self.profile_file).map_err(|error| error.to_string())?;
-        serde_json::from_str(&content).map_err(|error| error.to_string())
+        let content = fs::read_to_string(&self.profile_file).map_err(AppError::from)?;
+        serde_json::from_str(&content)
+            .map_err(|error| AppError::new(ErrorCode::Storage, error.to_string()))
     }
 
-    pub fn save(&self, profile: ConnectionProfile) -> Result<(), String> {
+    pub fn save(&self, profile: ConnectionProfile) -> Result<(), AppError> {
         let mut profiles = self.list()?;
         upsert_profile(&mut profiles, profile);
         self.write(&profiles)
     }
 
-    pub fn delete(&self, profile_id: &str) -> Result<(), String> {
+    pub fn delete(&self, profile_id: &str) -> Result<(), AppError> {
         let mut profiles = self.list()?;
         profiles.retain(|profile| profile.id != profile_id);
         self.write(&profiles)
     }
 
-    fn write(&self, profiles: &[ConnectionProfile]) -> Result<(), String> {
-        let content = serde_json::to_string_pretty(profiles).map_err(|error| error.to_string())?;
-        fs::write(&self.profile_file, content).map_err(|error| error.to_string())?;
+    fn write(&self, profiles: &[ConnectionProfile]) -> Result<(), AppError> {
+        let content = serde_json::to_string_pretty(profiles)
+            .map_err(|error| AppError::new(ErrorCode::Storage, error.to_string()))?;
+        fs::write(&self.profile_file, content).map_err(AppError::from)?;
         restrict_profile_file(&self.profile_file)
     }
 }
@@ -80,7 +83,7 @@ fn upsert_profile(profiles: &mut Vec<ConnectionProfile>, profile: ConnectionProf
     }
 }
 
-fn restrict_profile_file(path: &Path) -> Result<(), String> {
+fn restrict_profile_file(path: &Path) -> Result<(), AppError> {
     if !path.exists() {
         return Ok(());
     }
@@ -88,18 +91,27 @@ fn restrict_profile_file(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-fn restrict_profile_file_on_windows(path: &Path) -> Result<(), String> {
+fn restrict_profile_file_on_windows(path: &Path) -> Result<(), AppError> {
     use std::process::Command;
 
-    let account = Command::new("whoami")
-        .output()
-        .map_err(|error| format!("현재 Windows 사용자를 확인하지 못했습니다: {error}"))?;
+    let account = Command::new("whoami").output().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("현재 Windows 사용자를 확인하지 못했습니다: {error}"),
+        )
+    })?;
     if !account.status.success() {
-        return Err("현재 Windows 사용자를 확인하지 못했습니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "현재 Windows 사용자를 확인하지 못했습니다.",
+        ));
     }
     let account = String::from_utf8_lossy(&account.stdout).trim().to_string();
     if account.is_empty() {
-        return Err("현재 Windows 사용자를 확인하지 못했습니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "현재 Windows 사용자를 확인하지 못했습니다.",
+        ));
     }
     let result = Command::new("icacls")
         .arg(path)
@@ -107,19 +119,27 @@ fn restrict_profile_file_on_windows(path: &Path) -> Result<(), String> {
         .arg("/grant:r")
         .arg(format!("{account}:(F)"))
         .output()
-        .map_err(|error| format!("프로필 파일 권한을 제한하지 못했습니다: {error}"))?;
+        .map_err(|error| {
+            AppError::new(
+                ErrorCode::ProcessFailure,
+                format!("프로필 파일 권한을 제한하지 못했습니다: {error}"),
+            )
+        })?;
     if result.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "프로필 파일 권한을 제한하지 못했습니다: {}",
-            String::from_utf8_lossy(&result.stderr).trim()
+        Err(AppError::new(
+            ErrorCode::PermissionDenied,
+            format!(
+                "프로필 파일 권한을 제한하지 못했습니다: {}",
+                String::from_utf8_lossy(&result.stderr).trim()
+            ),
         ))
     }
 }
 
 #[cfg(not(target_os = "windows"))]
-fn restrict_profile_file_on_windows(_path: &Path) -> Result<(), String> {
+fn restrict_profile_file_on_windows(_path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 

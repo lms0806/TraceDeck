@@ -1,3 +1,4 @@
+import { errorMessage } from "../../app/errors";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -69,7 +70,8 @@ export function useRemoteDirectory(
       if (!silent)
         notify(`${next} 폴더에서 ${result.length}개 항목을 읽었습니다.`);
     } catch (error) {
-      if (!silent) notify(`SFTP 폴더를 열지 못했습니다: ${String(error)}`);
+      if (!silent)
+        notify(`SFTP 폴더를 열지 못했습니다: ${errorMessage(error)}`);
     } finally {
       if (!silent) setLoading(false);
       requestInProgress.current = false;

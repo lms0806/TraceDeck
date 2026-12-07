@@ -1,3 +1,4 @@
+import { errorMessage } from "../../app/errors";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -145,7 +146,7 @@ export function useTailStream(profile: Profile) {
           log.id === id
             ? {
                 ...log,
-                content: `실시간 로그를 열지 못했습니다.\n${String(error)}`,
+                content: `실시간 로그를 열지 못했습니다.\n${errorMessage(error)}`,
               }
             : log,
         ),

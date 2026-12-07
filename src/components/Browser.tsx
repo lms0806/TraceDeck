@@ -1,3 +1,4 @@
+import { errorMessage } from "../app/errors";
 import { Terminal } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -147,7 +148,7 @@ export function Browser({
       notify(`${entry.name}을(를) 삭제했습니다.`);
       await directory.refresh();
     } catch (error) {
-      notify(`삭제하지 못했습니다: ${String(error)}`);
+      notify(`삭제하지 못했습니다: ${errorMessage(error)}`);
     }
   }
 
@@ -164,7 +165,7 @@ export function Browser({
       notify(`${entry.name}의 이름을 ${newName}(으)로 변경했습니다.`);
       await directory.refresh();
     } catch (error) {
-      notify(`이름을 변경하지 못했습니다: ${String(error)}`);
+      notify(`이름을 변경하지 못했습니다: ${errorMessage(error)}`);
     }
   }
 
@@ -180,7 +181,7 @@ export function Browser({
       notify(`${name} ${label}을(를) 생성했습니다.`);
       await directory.refresh();
     } catch (error) {
-      notify(`${label}을(를) 생성하지 못했습니다: ${String(error)}`);
+      notify(`${label}을(를) 생성하지 못했습니다: ${errorMessage(error)}`);
     }
   }
 

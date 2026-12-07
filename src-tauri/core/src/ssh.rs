@@ -1,12 +1,16 @@
+use crate::{AppError, ErrorCode};
 use std::{path::Path, process::Command};
 
 use crate::{AuthKind, ConnectionProfile};
 
 const STRICT_HOST_KEY_CHECKING: &str = "StrictHostKeyChecking=accept-new";
 
-pub fn validate_remote_path(path: &str) -> Result<(), String> {
+pub fn validate_remote_path(path: &str) -> Result<(), AppError> {
     if path.contains(['\r', '\n', '\0']) {
-        return Err("유효하지 않은 원격 경로입니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "유효하지 않은 원격 경로입니다.",
+        ));
     }
     Ok(())
 }
@@ -18,10 +22,11 @@ pub fn escape_remote_shell_path(path: &str) -> String {
         .replace('`', "\\`")
 }
 
-pub fn reject_password_auth(profile: &ConnectionProfile, action: &str) -> Result<(), String> {
+pub fn reject_password_auth(profile: &ConnectionProfile, action: &str) -> Result<(), AppError> {
     if profile.auth_kind == AuthKind::Password {
-        return Err(format!(
-            "비밀번호 방식의 {action}은 아직 지원되지 않습니다."
+        return Err(AppError::new(
+            ErrorCode::Authentication,
+            format!("비밀번호 방식의 {action}은 아직 지원되지 않습니다."),
         ));
     }
     Ok(())
@@ -35,7 +40,7 @@ pub fn append_ssh_auth_args(
     command: &mut Command,
     profile: &ConnectionProfile,
     known_hosts_file: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     command
         .arg("-o")
         .arg("BatchMode=yes")
@@ -53,7 +58,7 @@ pub fn append_ssh_auth_args(
 pub fn ssh_command(
     profile: &ConnectionProfile,
     known_hosts_file: &Path,
-) -> Result<Command, String> {
+) -> Result<Command, AppError> {
     let mut command = Command::new("ssh");
     hide_console_window(&mut command);
     append_ssh_auth_args(&mut command, profile, known_hosts_file)?;
@@ -64,7 +69,7 @@ pub fn ssh_command(
 pub fn interactive_ssh_arguments(
     profile: &ConnectionProfile,
     known_hosts_file: &Path,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, AppError> {
     let mut arguments = vec![
         "-o".into(),
         "BatchMode=yes".into(),
@@ -89,7 +94,7 @@ pub fn interactive_ssh_arguments(
 pub fn sftp_command(
     profile: &ConnectionProfile,
     known_hosts_file: &Path,
-) -> Result<Command, String> {
+) -> Result<Command, AppError> {
     let mut command = Command::new("sftp");
     hide_console_window(&mut command);
     command
@@ -114,14 +119,14 @@ pub fn sftp_command(
 fn append_private_key_arg(
     command: &mut Command,
     profile: &ConnectionProfile,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     if let Some(key_path) = private_key_path(profile)? {
         command.arg("-i").arg(key_path);
     }
     Ok(())
 }
 
-fn private_key_path(profile: &ConnectionProfile) -> Result<Option<&str>, String> {
+fn private_key_path(profile: &ConnectionProfile) -> Result<Option<&str>, AppError> {
     if profile.auth_kind != AuthKind::PrivateKey {
         return Ok(None);
     }
@@ -129,7 +134,7 @@ fn private_key_path(profile: &ConnectionProfile) -> Result<Option<&str>, String>
         .private_key_path
         .as_deref()
         .map(Some)
-        .ok_or("개인키 파일이 지정되지 않았습니다.".into())
+        .ok_or_else(|| AppError::new(ErrorCode::Validation, "개인키 파일이 지정되지 않았습니다."))
 }
 
 #[cfg(target_os = "windows")]
@@ -217,6 +222,7 @@ mod tests {
         assert!(
             reject_password_auth(&password, "SSH 인증")
                 .unwrap_err()
+                .message
                 .contains("비밀번호")
         );
         assert!(

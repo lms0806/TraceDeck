@@ -1,3 +1,4 @@
+import { errorMessage } from "../../app/errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -104,7 +105,7 @@ export function useTerminalTabs(profile: Profile, shouldConnect: boolean) {
             session.key === key
               ? {
                   ...session,
-                  output: `터미널을 열지 못했습니다.\n${String(error)}\n`,
+                  output: `터미널을 열지 못했습니다.\n${errorMessage(error)}\n`,
                   starting: false,
                 }
               : session,
@@ -186,7 +187,7 @@ export function useTerminalTabs(profile: Profile, shouldConnect: boolean) {
             .catch((error) =>
               updateSession(key, (current) => ({
                 ...current,
-                output: `터미널을 열지 못했습니다.\n${String(error)}\n`,
+                output: `터미널을 열지 못했습니다.\n${errorMessage(error)}\n`,
                 starting: false,
               })),
             );
@@ -209,7 +210,7 @@ export function useTerminalTabs(profile: Profile, shouldConnect: boolean) {
           } catch (error) {
             updateSession(key, (current) => ({
               ...current,
-              output: `${current.output}입력 전송 실패: ${String(error)}\n`,
+              output: `${current.output}입력 전송 실패: ${errorMessage(error)}\n`,
             }));
           }
         },

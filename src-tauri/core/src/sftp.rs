@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{io::Write, path::Path, process::Stdio};
 
 use serde::Serialize;
@@ -23,7 +24,7 @@ pub fn list_directory(
     profile: &ConnectionProfile,
     path: &str,
     known_hosts_file: &Path,
-) -> Result<Vec<RemoteEntry>, String> {
+) -> Result<Vec<RemoteEntry>, AppError> {
     reject_password_auth(profile, "SFTP 입력")?;
     validate_remote_path(path)?;
 
@@ -32,19 +33,20 @@ pub fn list_directory(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("Windows SFTP를 실행하지 못했습니다: {error}"))?;
+    let mut child = command.spawn().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("Windows SFTP를 실행하지 못했습니다: {error}"),
+        )
+    })?;
     let batch = format!("ls -l \"{}\"\nquit\n", escape_remote_shell_path(path));
     child
         .stdin
         .take()
-        .ok_or("SFTP 입력 스트림을 열지 못했습니다.")?
+        .ok_or_else(|| AppError::new(ErrorCode::Internal, "SFTP 입력 스트림을 열지 못했습니다."))?
         .write_all(batch.as_bytes())
-        .map_err(|error| error.to_string())?;
-    let output = child
-        .wait_with_output()
-        .map_err(|error| error.to_string())?;
+        .map_err(AppError::from)?;
+    let output = child.wait_with_output().map_err(AppError::from)?;
     if !output.status.success() {
         return Err(command_error(
             &output.stderr,
@@ -62,7 +64,7 @@ pub fn delete_entry(
     path: &str,
     is_directory: bool,
     known_hosts_file: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     reject_password_auth(profile, "파일 삭제")?;
     validate_remote_path(path)?;
     let command = if is_directory { "rmdir" } else { "rm" };
@@ -79,7 +81,7 @@ pub fn rename_entry(
     path: &str,
     new_name: &str,
     known_hosts_file: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     reject_password_auth(profile, "이름 변경")?;
     validate_remote_path(path)?;
     validate_entry_name(new_name)?;
@@ -101,7 +103,7 @@ pub fn create_directory(
     parent_path: &str,
     name: &str,
     known_hosts_file: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     reject_password_auth(profile, "폴더 생성")?;
     validate_remote_path(parent_path)?;
     validate_entry_name(name)?;
@@ -119,16 +121,19 @@ pub fn create_empty_file(
     parent_path: &str,
     name: &str,
     known_hosts_file: &Path,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     reject_password_auth(profile, "파일 생성")?;
     validate_remote_path(parent_path)?;
     validate_entry_name(name)?;
     let path = child_path(parent_path, name);
     let mut command = ssh_command(profile, known_hosts_file)?;
     command.arg(format!("touch -- \"{}\"", escape_remote_shell_path(&path)));
-    let output = command
-        .output()
-        .map_err(|error| format!("Windows OpenSSH를 실행하지 못했습니다: {error}"))?;
+    let output = command.output().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("Windows OpenSSH를 실행하지 못했습니다: {error}"),
+        )
+    })?;
     if output.status.success() {
         Ok(())
     } else {
@@ -144,24 +149,25 @@ fn run_sftp_batch(
     known_hosts_file: &Path,
     batch: &str,
     fallback_message: &str,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let mut command = sftp_command(profile, known_hosts_file)?;
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("Windows SFTP를 실행하지 못했습니다: {error}"))?;
+    let mut child = command.spawn().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("Windows SFTP를 실행하지 못했습니다: {error}"),
+        )
+    })?;
     child
         .stdin
         .take()
-        .ok_or("SFTP 입력 스트림을 열지 못했습니다.")?
+        .ok_or_else(|| AppError::new(ErrorCode::Internal, "SFTP 입력 스트림을 열지 못했습니다."))?
         .write_all(batch.as_bytes())
-        .map_err(|error| error.to_string())?;
-    let output = child
-        .wait_with_output()
-        .map_err(|error| error.to_string())?;
+        .map_err(AppError::from)?;
+    let output = child.wait_with_output().map_err(AppError::from)?;
     if output.status.success() {
         Ok(())
     } else {
@@ -169,19 +175,22 @@ fn run_sftp_batch(
     }
 }
 
-fn command_error(stderr: &[u8], fallback_message: &str) -> String {
+fn command_error(stderr: &[u8], fallback_message: &str) -> AppError {
     let error = String::from_utf8_lossy(stderr).trim().to_string();
-    if error.is_empty() {
+    AppError::remote(if error.is_empty() {
         fallback_message.to_string()
     } else {
         error
-    }
+    })
 }
 
-fn validate_entry_name(name: &str) -> Result<(), String> {
+fn validate_entry_name(name: &str) -> Result<(), AppError> {
     if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\', '\r', '\n', '\0'])
     {
-        return Err("파일 이름에는 경로 구분자나 제어 문자를 사용할 수 없습니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "파일 이름에는 경로 구분자나 제어 문자를 사용할 수 없습니다.",
+        ));
     }
     Ok(())
 }

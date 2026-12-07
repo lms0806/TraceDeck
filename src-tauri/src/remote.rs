@@ -1,4 +1,5 @@
 use tauri::{Emitter, State};
+use trace_deck_core::{AppError, ErrorCode};
 
 use crate::{
     models::{ConnectionCheck, ConnectionProfile, LogSource, RemoteEntry, RemoteFile},
@@ -14,18 +15,16 @@ use trace_deck_core::{
 pub(crate) fn check_ssh_connection(
     profile: ConnectionProfile,
     state: State<'_, AppState>,
-) -> Result<ConnectionCheck, String> {
-    if let Err(message) = reject_password_auth(&profile, "SSH 인증") {
-        return Ok(ConnectionCheck {
-            connected: false,
-            message,
-        });
-    }
+) -> Result<ConnectionCheck, AppError> {
+    reject_password_auth(&profile, "SSH 인증")?;
     let mut command = ssh_command(&profile, &state.known_hosts_file)?;
     command.arg("exit");
-    let output = command
-        .output()
-        .map_err(|error| format!("Windows OpenSSH를 실행하지 못했습니다: {error}"))?;
+    let output = command.output().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("Windows OpenSSH를 실행하지 못했습니다: {error}"),
+        )
+    })?;
     if output.status.success() {
         Ok(ConnectionCheck {
             connected: true,
@@ -33,14 +32,11 @@ pub(crate) fn check_ssh_connection(
         })
     } else {
         let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Ok(ConnectionCheck {
-            connected: false,
-            message: if error.is_empty() {
-                "SSH 연결에 실패했습니다.".into()
-            } else {
-                error
-            },
-        })
+        Err(AppError::remote(if error.is_empty() {
+            "SSH 연결에 실패했습니다.".into()
+        } else {
+            error
+        }))
     }
 }
 
@@ -50,7 +46,7 @@ pub(crate) fn start_terminal(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     sessions: State<'_, TerminalSessions>,
-) -> Result<u64, String> {
+) -> Result<u64, AppError> {
     terminal::start_terminal(&profile, &state.known_hosts_file, &sessions, move |chunk| {
         let _ = app.emit("terminal-chunk", chunk);
     })
@@ -61,7 +57,7 @@ pub(crate) fn write_terminal(
     terminal_id: u64,
     input: String,
     sessions: State<'_, TerminalSessions>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     terminal::write_terminal(terminal_id, &input, &sessions)
 }
 
@@ -69,7 +65,7 @@ pub(crate) fn write_terminal(
 pub(crate) fn stop_terminal(
     terminal_id: u64,
     sessions: State<'_, TerminalSessions>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     terminal::stop_terminal(terminal_id, &sessions)
 }
 
@@ -79,7 +75,7 @@ pub(crate) fn resize_terminal(
     columns: u16,
     rows: u16,
     sessions: State<'_, TerminalSessions>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     terminal::resize_terminal(terminal_id, columns, rows, &sessions)
 }
 
@@ -88,7 +84,7 @@ pub(crate) fn list_remote_directory(
     profile: ConnectionProfile,
     path: String,
     state: State<'_, AppState>,
-) -> Result<Vec<RemoteEntry>, String> {
+) -> Result<Vec<RemoteEntry>, AppError> {
     sftp::list_directory(&profile, &path, &state.known_hosts_file)
 }
 
@@ -98,7 +94,7 @@ pub(crate) fn delete_remote_entry(
     path: String,
     is_directory: bool,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     sftp::delete_entry(&profile, &path, is_directory, &state.known_hosts_file)
 }
 
@@ -108,7 +104,7 @@ pub(crate) fn rename_remote_entry(
     path: String,
     new_name: String,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     sftp::rename_entry(&profile, &path, &new_name, &state.known_hosts_file)
 }
 
@@ -118,7 +114,7 @@ pub(crate) fn create_remote_directory(
     parent_path: String,
     name: String,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     sftp::create_directory(&profile, &parent_path, &name, &state.known_hosts_file)
 }
 
@@ -128,7 +124,7 @@ pub(crate) fn create_remote_file(
     parent_path: String,
     name: String,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     sftp::create_empty_file(&profile, &parent_path, &name, &state.known_hosts_file)
 }
 
@@ -138,7 +134,7 @@ pub(crate) fn start_remote_system_status_stream(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     streams: State<'_, SystemStreams>,
-) -> Result<u64, String> {
+) -> Result<u64, AppError> {
     system::start_remote_system_stream(&profile, &state.known_hosts_file, &streams, move |chunk| {
         let _ = app.emit("system-status-chunk", chunk);
     })
@@ -148,7 +144,7 @@ pub(crate) fn start_remote_system_status_stream(
 pub(crate) fn stop_remote_system_status_stream(
     stream_id: u64,
     streams: State<'_, SystemStreams>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     system::stop_remote_system_stream(stream_id, &streams)
 }
 
@@ -157,7 +153,7 @@ pub(crate) fn find_remote_log_files(
     profile: ConnectionProfile,
     path: String,
     state: State<'_, AppState>,
-) -> Result<Vec<RemoteEntry>, String> {
+) -> Result<Vec<RemoteEntry>, AppError> {
     logs::find_log_files(&profile, &path, &state.known_hosts_file)
 }
 
@@ -166,7 +162,7 @@ pub(crate) fn read_remote_file(
     profile: ConnectionProfile,
     path: String,
     state: State<'_, AppState>,
-) -> Result<RemoteFile, String> {
+) -> Result<RemoteFile, AppError> {
     logs::read_recent_file(&profile, path, &state.known_hosts_file)
 }
 
@@ -175,7 +171,7 @@ pub(crate) fn read_remote_log_files(
     profile: ConnectionProfile,
     paths: Vec<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<LogSource>, String> {
+) -> Result<Vec<LogSource>, AppError> {
     logs::read_for_analysis(&profile, paths, &state.known_hosts_file)
 }
 
@@ -186,7 +182,7 @@ pub(crate) fn start_tail_stream(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     streams: State<'_, TailStreams>,
-) -> Result<u64, String> {
+) -> Result<u64, AppError> {
     logs::start_tail_stream(
         &profile,
         &path,
@@ -202,6 +198,6 @@ pub(crate) fn start_tail_stream(
 pub(crate) fn stop_tail_stream(
     stream_id: u64,
     streams: State<'_, TailStreams>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     logs::stop_tail_stream(stream_id, &streams)
 }

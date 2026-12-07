@@ -1,3 +1,4 @@
+import { errorMessage } from "../../app/errors";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -96,7 +97,7 @@ export function LogPopup({ label }: { label: string }) {
         setStreamState("failed");
         setLog((current) => ({
           ...current,
-          content: `${current.content}\n\n팝업 로그 연결에 실패했습니다.\n${String(error)}`,
+          content: `${current.content}\n\n팝업 로그 연결에 실패했습니다.\n${errorMessage(error)}`,
         }));
       } finally {
         starting.current = false;

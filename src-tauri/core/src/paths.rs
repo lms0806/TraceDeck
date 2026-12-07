@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -15,16 +16,20 @@ impl AppPaths {
     }
 
     /// Resolves TraceDeck's per-user application data directory without a UI framework.
-    pub fn for_current_user() -> Result<Self, String> {
+    pub fn for_current_user() -> Result<Self, AppError> {
         let data_dir = if cfg!(target_os = "windows") {
             env::var_os("APPDATA")
                 .map(PathBuf::from)
-                .ok_or("APPDATA 환경 변수를 찾을 수 없습니다.")?
+                .ok_or_else(|| {
+                    AppError::new(ErrorCode::Internal, "APPDATA 환경 변수를 찾을 수 없습니다.")
+                })?
                 .join("TraceDeck")
         } else if cfg!(target_os = "macos") {
             env::var_os("HOME")
                 .map(PathBuf::from)
-                .ok_or("HOME 환경 변수를 찾을 수 없습니다.")?
+                .ok_or_else(|| {
+                    AppError::new(ErrorCode::Internal, "HOME 환경 변수를 찾을 수 없습니다.")
+                })?
                 .join("Library")
                 .join("Application Support")
                 .join("TraceDeck")
@@ -36,14 +41,19 @@ impl AppPaths {
                         .map(PathBuf::from)
                         .map(|home| home.join(".local").join("share"))
                 })
-                .ok_or("XDG_DATA_HOME 또는 HOME 환경 변수를 찾을 수 없습니다.")?
+                .ok_or_else(|| {
+                    AppError::new(
+                        ErrorCode::Internal,
+                        "XDG_DATA_HOME 또는 HOME 환경 변수를 찾을 수 없습니다.",
+                    )
+                })?
                 .join("TraceDeck")
         };
         Ok(Self::from_data_dir(data_dir))
     }
 
-    pub fn ensure_exists(&self) -> Result<(), String> {
-        fs::create_dir_all(&self.data_dir).map_err(|error| error.to_string())
+    pub fn ensure_exists(&self) -> Result<(), AppError> {
+        fs::create_dir_all(&self.data_dir).map_err(AppError::from)
     }
 
     pub fn data_dir(&self) -> &Path {

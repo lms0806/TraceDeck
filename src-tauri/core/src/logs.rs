@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader},
@@ -64,7 +65,7 @@ pub fn find_log_files(
     profile: &ConnectionProfile,
     path: &str,
     known_hosts_file: &Path,
-) -> Result<Vec<RemoteEntry>, String> {
+) -> Result<Vec<RemoteEntry>, AppError> {
     reject_password_auth(profile, "로그 탐색")?;
     validate_remote_path(path)?;
     let remote_command = format!(
@@ -88,7 +89,7 @@ pub fn read_recent_file(
     profile: &ConnectionProfile,
     path: String,
     known_hosts_file: &Path,
-) -> Result<RemoteFile, String> {
+) -> Result<RemoteFile, AppError> {
     reject_password_auth(profile, "파일 열기")?;
     validate_remote_path(&path)?;
     let output = run_ssh(
@@ -107,7 +108,7 @@ pub fn read_for_analysis(
     profile: &ConnectionProfile,
     paths: Vec<String>,
     known_hosts_file: &Path,
-) -> Result<Vec<LogSource>, String> {
+) -> Result<Vec<LogSource>, AppError> {
     reject_password_auth(profile, "로그 분석")?;
     validate_analysis_paths(&paths)?;
     paths
@@ -133,7 +134,7 @@ pub fn start_tail_stream<F>(
     known_hosts_file: &Path,
     streams: &TailStreams,
     emit: F,
-) -> Result<u64, String>
+) -> Result<u64, AppError>
 where
     F: Fn(TailChunk) + Send + 'static,
 {
@@ -147,18 +148,21 @@ where
         ))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command
-        .spawn()
-        .map_err(|error| format!("실시간 로그 스트림을 시작하지 못했습니다: {error}"))?;
+    let mut child = command.spawn().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("실시간 로그 스트림을 시작하지 못했습니다: {error}"),
+        )
+    })?;
     let stdout = child
         .stdout
         .take()
-        .ok_or("로그 스트림 출력을 열지 못했습니다.")?;
+        .ok_or_else(|| AppError::new(ErrorCode::Internal, "로그 스트림 출력을 열지 못했습니다."))?;
     let stream_id = streams.next_id.fetch_add(1, Ordering::Relaxed);
     streams
         .children
         .lock()
-        .map_err(|_| "로그 스트림 상태를 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "로그 스트림 상태를 잠글 수 없습니다."))?
         .insert(stream_id, child);
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -174,11 +178,11 @@ where
     Ok(stream_id)
 }
 
-pub fn stop_tail_stream(stream_id: u64, streams: &TailStreams) -> Result<(), String> {
+pub fn stop_tail_stream(stream_id: u64, streams: &TailStreams) -> Result<(), AppError> {
     if let Some(mut child) = streams
         .children
         .lock()
-        .map_err(|_| "로그 스트림 상태를 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "로그 스트림 상태를 잠글 수 없습니다."))?
         .remove(&stream_id)
     {
         let _ = child.kill();
@@ -186,9 +190,12 @@ pub fn stop_tail_stream(stream_id: u64, streams: &TailStreams) -> Result<(), Str
     Ok(())
 }
 
-fn validate_analysis_paths(paths: &[String]) -> Result<(), String> {
+fn validate_analysis_paths(paths: &[String]) -> Result<(), AppError> {
     if paths.len() > 10 {
-        return Err("한 번에 분석할 수 있는 로그 파일은 최대 10개입니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "한 번에 분석할 수 있는 로그 파일은 최대 10개입니다.",
+        ));
     }
     paths.iter().try_for_each(|path| validate_remote_path(path))
 }
@@ -197,21 +204,24 @@ fn run_ssh(
     profile: &ConnectionProfile,
     known_hosts_file: &Path,
     remote_command: String,
-) -> Result<std::process::Output, String> {
+) -> Result<std::process::Output, AppError> {
     let mut command = ssh_command(profile, known_hosts_file)?;
     command.arg(remote_command);
-    let output = command
-        .output()
-        .map_err(|error| format!("Windows OpenSSH를 실행하지 못했습니다: {error}"))?;
+    let output = command.output().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("Windows OpenSSH를 실행하지 못했습니다: {error}"),
+        )
+    })?;
     if output.status.success() {
         Ok(output)
     } else {
         let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(if error.is_empty() {
+        Err(AppError::remote(if error.is_empty() {
             "원격 명령을 실행하지 못했습니다.".into()
         } else {
             error
-        })
+        }))
     }
 }
 

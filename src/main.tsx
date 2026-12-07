@@ -1,3 +1,4 @@
+import { errorMessage } from "./app/errors";
 import type { FormEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -183,7 +184,7 @@ function App() {
           : `연결 실패: ${result.message}`,
       );
     } catch (error) {
-      setNotice(String(error));
+      setNotice(errorMessage(error));
     }
   }
   function save(event: FormEvent) {
@@ -390,7 +391,7 @@ function Analysis({
         `${result.filter((entry) => !entry.isDir && isLogFileName(entry.name)).length}개의 로그 파일을 찾았습니다.`,
       );
     } catch (error) {
-      notify(`로그 목록을 읽지 못했습니다: ${String(error)}`);
+      notify(`로그 목록을 읽지 못했습니다: ${errorMessage(error)}`);
     } finally {
       setScanning(false);
     }
@@ -411,7 +412,7 @@ function Analysis({
         `${files.length}개 파일에서 tracing 로그 ${parsed.length}건을 분석했습니다.`,
       );
     } catch (error) {
-      notify(`로그 분석에 실패했습니다: ${String(error)}`);
+      notify(`로그 분석에 실패했습니다: ${errorMessage(error)}`);
     } finally {
       setScanning(false);
     }

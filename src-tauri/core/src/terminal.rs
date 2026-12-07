@@ -1,3 +1,4 @@
+use crate::{AppError, ErrorCode};
 use std::{
     collections::HashMap,
     io::{Read, Write},
@@ -57,7 +58,7 @@ pub fn start_terminal<F>(
     known_hosts_file: &Path,
     sessions: &TerminalSessions,
     emit: F,
-) -> Result<u64, String>
+) -> Result<u64, AppError>
 where
     F: Fn(TerminalChunk) + Send + Sync + 'static,
 {
@@ -90,7 +91,7 @@ fn start_terminal_process(
     terminal_id: u64,
     sessions: &TerminalSessions,
     emit: Arc<dyn Fn(TerminalChunk) + Send + Sync>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
@@ -99,25 +100,38 @@ fn start_terminal_process(
             pixel_width: 0,
             pixel_height: 0,
         })
-        .map_err(|error| format!("로컬 터미널을 열지 못했습니다: {error}"))?;
+        .map_err(|error| {
+            AppError::new(
+                ErrorCode::ProcessFailure,
+                format!("로컬 터미널을 열지 못했습니다: {error}"),
+            )
+        })?;
     let mut command = CommandBuilder::new("ssh");
     command.args(interactive_ssh_arguments(profile, known_hosts_file)?);
-    let child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|error| format!("SSH 터미널을 시작하지 못했습니다: {error}"))?;
+    let child = pair.slave.spawn_command(command).map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("SSH 터미널을 시작하지 못했습니다: {error}"),
+        )
+    })?;
     drop(pair.slave);
     let master = pair.master;
-    let reader = master
-        .try_clone_reader()
-        .map_err(|error| format!("터미널 출력을 열지 못했습니다: {error}"))?;
-    let writer = master
-        .take_writer()
-        .map_err(|error| format!("터미널 입력을 열지 못했습니다: {error}"))?;
+    let reader = master.try_clone_reader().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("터미널 출력을 열지 못했습니다: {error}"),
+        )
+    })?;
+    let writer = master.take_writer().map_err(|error| {
+        AppError::new(
+            ErrorCode::ProcessFailure,
+            format!("터미널 입력을 열지 못했습니다: {error}"),
+        )
+    })?;
     sessions
         .processes
         .lock()
-        .map_err(|_| "터미널 상태를 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "터미널 상태를 잠글 수 없습니다."))?
         .insert(
             terminal_id,
             TerminalProcess {
@@ -134,29 +148,37 @@ pub fn write_terminal(
     terminal_id: u64,
     input: &str,
     sessions: &TerminalSessions,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     if input.len() > 16 * 1024 {
-        return Err("한 번에 보낼 수 있는 터미널 입력은 16KB까지입니다.".into());
+        return Err(AppError::new(
+            ErrorCode::Validation,
+            "한 번에 보낼 수 있는 터미널 입력은 16KB까지입니다.",
+        ));
     }
     let mut processes = sessions
         .processes
         .lock()
-        .map_err(|_| "터미널 상태를 잠글 수 없습니다.")?;
+        .map_err(|_| AppError::new(ErrorCode::Internal, "터미널 상태를 잠글 수 없습니다."))?;
     let process = processes
         .get_mut(&terminal_id)
-        .ok_or("이미 종료된 터미널 세션입니다.")?;
+        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "이미 종료된 터미널 세션입니다."))?;
     process
         .writer
         .write_all(input.as_bytes())
         .and_then(|_| process.writer.flush())
-        .map_err(|error| format!("터미널 입력을 보내지 못했습니다: {error}"))
+        .map_err(|error| {
+            AppError::new(
+                ErrorCode::ProcessFailure,
+                format!("터미널 입력을 보내지 못했습니다: {error}"),
+            )
+        })
 }
 
-pub fn stop_terminal(terminal_id: u64, sessions: &TerminalSessions) -> Result<(), String> {
+pub fn stop_terminal(terminal_id: u64, sessions: &TerminalSessions) -> Result<(), AppError> {
     if let Some(mut process) = sessions
         .processes
         .lock()
-        .map_err(|_| "터미널 상태를 잠글 수 없습니다.")?
+        .map_err(|_| AppError::new(ErrorCode::Internal, "터미널 상태를 잠글 수 없습니다."))?
         .remove(&terminal_id)
     {
         let _ = process.child.kill();
@@ -169,14 +191,14 @@ pub fn resize_terminal(
     columns: u16,
     rows: u16,
     sessions: &TerminalSessions,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let mut processes = sessions
         .processes
         .lock()
-        .map_err(|_| "터미널 상태를 잠글 수 없습니다.")?;
+        .map_err(|_| AppError::new(ErrorCode::Internal, "터미널 상태를 잠글 수 없습니다."))?;
     let process = processes
         .get_mut(&terminal_id)
-        .ok_or("이미 종료된 터미널 세션입니다.")?;
+        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "이미 종료된 터미널 세션입니다."))?;
     process
         .master
         .resize(PtySize {
@@ -185,7 +207,12 @@ pub fn resize_terminal(
             pixel_width: 0,
             pixel_height: 0,
         })
-        .map_err(|error| format!("터미널 크기를 조정하지 못했습니다: {error}"))
+        .map_err(|error| {
+            AppError::new(
+                ErrorCode::ProcessFailure,
+                format!("터미널 크기를 조정하지 못했습니다: {error}"),
+            )
+        })
 }
 
 fn forward_output<R: Read + Send + 'static>(

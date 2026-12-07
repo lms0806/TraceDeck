@@ -282,6 +282,14 @@ export function LogDock({
   const hasMoved = useRef(false);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
+  const stopTabDrag = useRef<(() => void) | null>(null);
+
+  useEffect(
+    () => () => {
+      stopTabDrag.current?.();
+    },
+    [],
+  );
 
   function beginResize(event: PointerEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -318,43 +326,66 @@ export function LogDock({
     return clientX < bounds.left + bounds.width / 2 ? "left" : "right";
   }
 
-  function beginTabDrag(event: PointerEvent<HTMLButtonElement>, id: string) {
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    draggedLogId.current = id;
-    hasMoved.current = false;
-    pointerStart.current = { x: event.clientX, y: event.clientY };
-  }
-
-  function moveTabDrag(event: PointerEvent<HTMLButtonElement>) {
-    const start = pointerStart.current;
-    if (start === null || draggedLogId.current === null) return;
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6)
-      return;
-    hasMoved.current = true;
-    setDropSide(getDropSide(event.clientX, event.clientY));
-  }
-
-  function endTabDrag(event: PointerEvent<HTMLButtonElement>) {
+  function finishTabDrag(clientX: number, clientY: number) {
     const draggedId = draggedLogId.current;
-    const side = getDropSide(event.clientX, event.clientY);
+    const side = getDropSide(clientX, clientY);
     const dragged = hasMoved.current;
     draggedLogId.current = null;
     hasMoved.current = false;
     pointerStart.current = null;
     setDropSide(null);
-    if (
-      !preview ||
-      draggedId === null ||
-      side === null ||
-      !dragged ||
-      draggedId === preview.id
-    )
-      return;
+    stopTabDrag.current?.();
+
+    if (!preview || draggedId === null || side === null || !dragged) return;
+
+    // A user naturally drags the selected tab as well as an inactive one. In
+    // that case, pair it with the first other open log instead of ignoring the
+    // drop as the old implementation did.
+    const otherLog = logs.find((log) => log.id !== draggedId);
+    const otherId = draggedId === preview.id ? otherLog?.id : preview.id;
+    if (otherId === undefined) return;
+
     suppressClick.current = true;
     onSplitLogIdsChange(
-      side === "left" ? [draggedId, preview.id] : [preview.id, draggedId],
+      side === "left" ? [draggedId, otherId] : [otherId, draggedId],
     );
+  }
+
+  function beginTabDrag(event: PointerEvent<HTMLButtonElement>, id: string) {
+    if (event.button !== 0) return;
+    stopTabDrag.current?.();
+    draggedLogId.current = id;
+    hasMoved.current = false;
+    pointerStart.current = { x: event.clientX, y: event.clientY };
+
+    const move = (moveEvent: globalThis.PointerEvent) => {
+      const start = pointerStart.current;
+      if (start === null || draggedLogId.current === null) return;
+      if (Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 6)
+        return;
+      hasMoved.current = true;
+      setDropSide(getDropSide(moveEvent.clientX, moveEvent.clientY));
+    };
+    const end = (endEvent: globalThis.PointerEvent) => {
+      finishTabDrag(endEvent.clientX, endEvent.clientY);
+    };
+    const cancel = () => {
+      draggedLogId.current = null;
+      hasMoved.current = false;
+      pointerStart.current = null;
+      setDropSide(null);
+      stopTabDrag.current?.();
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", cancel);
+      stopTabDrag.current = null;
+    };
+    stopTabDrag.current = stop;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", cancel);
   }
 
   const splitLogs = splitLogIds
@@ -425,14 +456,6 @@ export function LogDock({
                     onSelectLog(log.id);
                   }}
                   onPointerDown={(event) => beginTabDrag(event, log.id)}
-                  onPointerMove={moveTabDrag}
-                  onPointerUp={endTabDrag}
-                  onPointerCancel={() => {
-                    draggedLogId.current = null;
-                    hasMoved.current = false;
-                    pointerStart.current = null;
-                    setDropSide(null);
-                  }}
                 >
                   <File size={16} />
                   <span className="max-w-[220px] overflow-hidden text-ellipsis whitespace-nowrap">

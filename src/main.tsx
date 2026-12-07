@@ -15,6 +15,8 @@ import {
   CircleDot,
   FolderOpen,
   KeyRound,
+  PanelLeftClose,
+  PanelLeftOpen,
   X,
 } from "lucide-react";
 import "./styles.css";
@@ -53,6 +55,7 @@ const emptyProfile = (): Profile => ({
 });
 
 function App() {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileController] = useState(() => new ProfileController());
   const profileState = useSyncExternalStore(
     profileController.subscribe,
@@ -231,8 +234,29 @@ function App() {
     setDraft(emptyProfile());
   }
   return (
-    <main className="relative grid h-screen grid-cols-[280px_1fr] grid-rows-[52px_1fr] bg-[#111820]">
+    <main
+      className="relative grid h-screen grid-rows-[52px_1fr] bg-[#111820]"
+      style={{
+        gridTemplateColumns: sidebarOpen
+          ? "280px minmax(0, 1fr)"
+          : "0px minmax(0, 1fr)",
+      }}
+    >
       <header className="col-span-2 flex items-center gap-[18px] border-b border-[#293846] bg-[#18232e] px-4">
+        <IconButton
+          aria-label={
+            sidebarOpen ? "세션 사이드바 접기" : "세션 사이드바 펼치기"
+          }
+          aria-expanded={sidebarOpen}
+          title={sidebarOpen ? "세션 사이드바 접기" : "세션 사이드바 펼치기"}
+          onClick={() => setSidebarOpen((open) => !open)}
+        >
+          {sidebarOpen ? (
+            <PanelLeftClose size={18} />
+          ) : (
+            <PanelLeftOpen size={18} />
+          )}
+        </IconButton>
         <div className="flex items-center gap-2 font-[750] text-white [&>svg]:text-[#50d3a1] [&>small]:ml-1 [&>small]:text-[10px] [&>small]:tracking-[1px] [&>small]:text-[#718397]">
           <CircleDot size={20} />
           <span>TraceDeck</span>
@@ -249,24 +273,32 @@ function App() {
           <AppWindowPlus aria-hidden="true" size={16} /> 새 세션
         </PrimaryButton>
       </header>
-      <Sidebar
-        profiles={profiles}
-        selectedId={selectedId}
-        tabs={tabs}
-        onOpenProfile={openProfile}
-        onRemoveProfile={(profile) => void removeProfile(profile)}
-        profilesBusy={profilesBusy}
-        onCloseSession={closeSession}
-        onNewSession={() => {
-          if (profilesBusy) return;
-          setSaveError(null);
-          setDraft(emptyProfile());
-          setDialog(true);
-        }}
-        onHome={() => setActiveId("home")}
-        onAnalysis={openAnalysis}
-      />
-      <section className="flex min-h-0 min-w-0 flex-col">
+      <div
+        className={
+          sidebarOpen
+            ? "row-start-2 flex min-h-0 flex-col overflow-hidden"
+            : "hidden"
+        }
+      >
+        <Sidebar
+          profiles={profiles}
+          selectedId={selectedId}
+          tabs={tabs}
+          onOpenProfile={openProfile}
+          onRemoveProfile={(profile) => void removeProfile(profile)}
+          profilesBusy={profilesBusy}
+          onCloseSession={closeSession}
+          onNewSession={() => {
+            if (profilesBusy) return;
+            setSaveError(null);
+            setDraft(emptyProfile());
+            setDialog(true);
+          }}
+          onHome={() => setActiveId("home")}
+          onAnalysis={openAnalysis}
+        />
+      </div>
+      <section className="col-start-2 row-start-2 flex min-h-0 min-w-0 flex-col">
         {(profileState.loading || profileState.loadError !== null) && (
           <div
             role={profileState.loadError !== null ? "alert" : "status"}

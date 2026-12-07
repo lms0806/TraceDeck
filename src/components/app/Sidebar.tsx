@@ -42,7 +42,7 @@ export function Sidebar({
       .includes(query.toLowerCase()),
   );
   return (
-    <aside className="row-start-2 flex min-h-0 flex-col border-r border-[#293846] bg-[#151e28] px-2.5 py-[14px]">
+    <aside className="flex min-h-0 flex-1 flex-col border-r border-[#293846] bg-[#151e28] px-2.5 py-[14px]">
       <label className="flex h-8 items-center gap-[7px] rounded border border-[#3a4d60] px-2 text-[#8fa5b8]">
         <Search size={16} />
         <input

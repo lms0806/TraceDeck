@@ -277,6 +277,8 @@ export function LogDock({
 }) {
   const preview = logs.find((log) => log.id === activeLogId);
   const [dropSide, setDropSide] = useState<"left" | "right" | null>(null);
+  const [splitRatio, setSplitRatio] = useState(50);
+  const splitContainer = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const draggedLogId = useRef<string | null>(null);
   const hasMoved = useRef(false);
@@ -361,7 +363,9 @@ export function LogDock({
     const move = (moveEvent: globalThis.PointerEvent) => {
       const start = pointerStart.current;
       if (start === null || draggedLogId.current === null) return;
-      if (Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 6)
+      if (
+        Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 6
+      )
         return;
       hasMoved.current = true;
       setDropSide(getDropSide(moveEvent.clientX, moveEvent.clientY));
@@ -494,13 +498,65 @@ export function LogDock({
         </div>
       </header>
       {splitLogs?.length === 2 ? (
-        <div className="flex min-h-0 flex-1">
+        <div
+          className="grid min-h-0 flex-1"
+          ref={splitContainer}
+          style={{
+            gridTemplateColumns: `minmax(0, ${splitRatio}fr) 7px minmax(0, ${100 - splitRatio}fr)`,
+          }}
+        >
           <LogPreview
             focusOnShortcut={splitLogs[0].id === activeLogId}
             key={splitLogs[0].id}
             log={splitLogs[0]}
           />
-          <div className="w-px shrink-0 bg-[#3a5264]" />
+          <div
+            aria-label="좌우 로그 너비 조절"
+            aria-orientation="vertical"
+            aria-valuemin={15}
+            aria-valuemax={85}
+            aria-valuenow={Math.round(splitRatio)}
+            className="touch-none cursor-col-resize bg-[#243746] outline-none hover:bg-[#50d3a1] focus-visible:bg-[#50d3a1]"
+            role="separator"
+            tabIndex={0}
+            onDoubleClick={() => setSplitRatio(50)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+                return;
+              event.preventDefault();
+              setSplitRatio((ratio) =>
+                Math.max(
+                  15,
+                  Math.min(85, ratio + (event.key === "ArrowLeft" ? -2 : 2)),
+                ),
+              );
+            }}
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId))
+                return;
+              const bounds = splitContainer.current?.getBoundingClientRect();
+              if (!bounds || bounds.width <= 7) return;
+              setSplitRatio(
+                Math.max(
+                  15,
+                  Math.min(
+                    85,
+                    ((event.clientX - bounds.left - 3.5) / (bounds.width - 7)) *
+                      100,
+                  ),
+                ),
+              );
+            }}
+            onPointerUp={(event) => {
+              if (event.currentTarget.hasPointerCapture(event.pointerId))
+                event.currentTarget.releasePointerCapture(event.pointerId);
+            }}
+          />
           <LogPreview
             focusOnShortcut={splitLogs[1].id === activeLogId}
             key={splitLogs[1].id}

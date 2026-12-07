@@ -1,6 +1,6 @@
 use std::{path::Path, process::Command};
 
-use crate::ConnectionProfile;
+use crate::{AuthKind, ConnectionProfile};
 
 const STRICT_HOST_KEY_CHECKING: &str = "StrictHostKeyChecking=accept-new";
 
@@ -19,7 +19,7 @@ pub fn escape_remote_shell_path(path: &str) -> String {
 }
 
 pub fn reject_password_auth(profile: &ConnectionProfile, action: &str) -> Result<(), String> {
-    if profile.auth_kind == "password" {
+    if profile.auth_kind == AuthKind::Password {
         return Err(format!(
             "비밀번호 방식의 {action}은 아직 지원되지 않습니다."
         ));
@@ -122,7 +122,7 @@ fn append_private_key_arg(
 }
 
 fn private_key_path(profile: &ConnectionProfile) -> Result<Option<&str>, String> {
-    if profile.auth_kind != "privateKey" {
+    if profile.auth_kind != AuthKind::PrivateKey {
         return Ok(None);
     }
     profile
@@ -153,9 +153,9 @@ mod tests {
         destination, escape_remote_shell_path, interactive_ssh_arguments, reject_password_auth,
         sftp_command, ssh_command, validate_remote_path,
     };
-    use crate::ConnectionProfile;
+    use crate::{AuthKind, ConnectionProfile};
 
-    fn profile(auth_kind: &str, private_key_path: Option<&str>) -> ConnectionProfile {
+    fn profile(auth_kind: AuthKind, private_key_path: Option<&str>) -> ConnectionProfile {
         ConnectionProfile {
             id: "test".into(),
             name: "Test".into(),
@@ -163,7 +163,7 @@ mod tests {
             port: 2200,
             username: "deploy".into(),
             group: "Test".into(),
-            auth_kind: auth_kind.into(),
+            auth_kind,
             private_key_path: private_key_path.map(str::to_string),
         }
     }
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn builds_private_key_and_agent_ssh_arguments() {
         let known_hosts = Path::new("known_hosts");
-        let key_profile = profile("privateKey", Some("C:/keys/deploy"));
+        let key_profile = profile(AuthKind::PrivateKey, Some("C:/keys/deploy"));
         let arguments = interactive_ssh_arguments(&key_profile, known_hosts).unwrap();
 
         assert_eq!(destination(&key_profile), "deploy@example.test");
@@ -205,24 +205,27 @@ mod tests {
         assert_eq!(arguments.last(), Some(&"deploy@example.test".to_string()));
 
         let agent_arguments =
-            interactive_ssh_arguments(&profile("agent", None), known_hosts).unwrap();
+            interactive_ssh_arguments(&profile(AuthKind::Agent, None), known_hosts).unwrap();
         assert!(!agent_arguments.iter().any(|argument| argument == "-i"));
-        assert!(ssh_command(&profile("agent", None), known_hosts).is_ok());
-        assert!(sftp_command(&profile("agent", None), known_hosts).is_ok());
+        assert!(ssh_command(&profile(AuthKind::Agent, None), known_hosts).is_ok());
+        assert!(sftp_command(&profile(AuthKind::Agent, None), known_hosts).is_ok());
     }
 
     #[test]
     fn rejects_unsupported_or_incomplete_authentication() {
-        let password = profile("password", None);
+        let password = profile(AuthKind::Password, None);
         assert!(
             reject_password_auth(&password, "SSH 인증")
                 .unwrap_err()
                 .contains("비밀번호")
         );
         assert!(
-            interactive_ssh_arguments(&profile("privateKey", None), Path::new("known_hosts"))
-                .is_err()
+            interactive_ssh_arguments(
+                &profile(AuthKind::PrivateKey, None),
+                Path::new("known_hosts")
+            )
+            .is_err()
         );
-        assert!(reject_password_auth(&profile("agent", None), "SSH 인증").is_ok());
+        assert!(reject_password_auth(&profile(AuthKind::Agent, None), "SSH 인증").is_ok());
     }
 }

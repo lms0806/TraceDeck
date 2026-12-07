@@ -5,6 +5,15 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AuthKind {
+    #[default]
+    PrivateKey,
+    Agent,
+    Password,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionProfile {
@@ -14,14 +23,10 @@ pub struct ConnectionProfile {
     pub port: u16,
     pub username: String,
     pub group: String,
-    #[serde(default = "default_auth_kind")]
-    pub auth_kind: String,
+    #[serde(default)]
+    pub auth_kind: AuthKind,
     #[serde(default)]
     pub private_key_path: Option<String>,
-}
-
-fn default_auth_kind() -> String {
-    "privateKey".to_string()
 }
 
 /// Persists connection profiles without depending on a desktop UI runtime.
@@ -127,7 +132,7 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use super::{ConnectionProfile, ProfileStore};
+    use super::{AuthKind, ConnectionProfile, ProfileStore};
 
     fn profile(id: &str, name: &str) -> ConnectionProfile {
         ConnectionProfile {
@@ -137,7 +142,7 @@ mod tests {
             port: 22,
             username: "tester".into(),
             group: "Test".into(),
-            auth_kind: "privateKey".into(),
+            auth_kind: AuthKind::PrivateKey,
             private_key_path: None,
         }
     }
@@ -175,11 +180,29 @@ mod tests {
             }"#,
         )
         .unwrap();
-        assert_eq!(profile.auth_kind, "privateKey");
+        assert_eq!(profile.auth_kind, AuthKind::PrivateKey);
         assert!(profile.private_key_path.is_none());
 
         let json = serde_json::to_value(profile).unwrap();
         assert_eq!(json["authKind"], "privateKey");
         assert!(json.get("privateKeyPath").is_some());
+    }
+
+    #[test]
+    fn authentication_kinds_preserve_json_values_and_reject_unknown_values() {
+        for (kind, value) in [
+            (AuthKind::PrivateKey, "privateKey"),
+            (AuthKind::Agent, "agent"),
+            (AuthKind::Password, "password"),
+        ] {
+            let json = serde_json::json!(value);
+            assert_eq!(serde_json::to_value(kind).unwrap(), json);
+            assert_eq!(serde_json::from_value::<AuthKind>(json).unwrap(), kind);
+        }
+        for invalid in [serde_json::json!("unknown"), serde_json::Value::Null] {
+            let mut json = serde_json::to_value(profile("test", "Test")).unwrap();
+            json["authKind"] = invalid;
+            assert!(serde_json::from_value::<ConnectionProfile>(json).is_err());
+        }
     }
 }

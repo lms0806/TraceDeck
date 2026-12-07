@@ -22,6 +22,7 @@ export function Sidebar({
   onNewSession,
   onHome,
   onAnalysis,
+  profilesBusy,
 }: {
   profiles: Profile[];
   selectedId: string;
@@ -32,6 +33,7 @@ export function Sidebar({
   onNewSession: () => void;
   onHome: () => void;
   onAnalysis: () => void;
+  profilesBusy: boolean;
 }) {
   const [query, setQuery] = useState("");
   const shown = profiles.filter((profile) =>
@@ -54,6 +56,7 @@ export function Sidebar({
         <span>SAVED SESSIONS</span>
         <button
           aria-label="새 세션 만들기"
+          disabled={profilesBusy}
           className="border-0 bg-transparent p-px text-[#92a9ba]"
           onClick={onNewSession}
           title="새 세션 만들기"
@@ -84,6 +87,7 @@ export function Sidebar({
             </button>
             <button
               className="invisible border-0 bg-transparent p-1.5 text-[#8ca1b1] group-hover:visible group-focus-within:visible hover:rounded hover:bg-[#41272a] hover:text-[#ff9b94]"
+              disabled={profilesBusy}
               onClick={() => onRemoveProfile(profile)}
               aria-label={`${profile.name} 저장 세션 삭제`}
               title="저장 세션 삭제"

@@ -1,7 +1,9 @@
 use crate::{AppError, ErrorCode};
 use std::{
-    fs,
+    fs::{self, File, OpenOptions},
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use serde::{Deserialize, Serialize};
@@ -46,23 +48,35 @@ impl ProfileStore {
     }
 
     pub fn list(&self) -> Result<Vec<ConnectionProfile>, AppError> {
+        let _lock = match self.lock() {
+            Ok(lock) => lock,
+            Err(error) if error.code == ErrorCode::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        self.read()
+    }
+
+    fn read(&self) -> Result<Vec<ConnectionProfile>, AppError> {
         restrict_profile_file(&self.profile_file)?;
-        if !self.profile_file.exists() {
-            return Ok(Vec::new());
-        }
-        let content = fs::read_to_string(&self.profile_file).map_err(AppError::from)?;
+        let content = match fs::read_to_string(&self.profile_file) {
+            Ok(content) => content,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
         serde_json::from_str(&content)
             .map_err(|error| AppError::new(ErrorCode::Storage, error.to_string()))
     }
 
     pub fn save(&self, profile: ConnectionProfile) -> Result<(), AppError> {
-        let mut profiles = self.list()?;
+        let _lock = self.lock()?;
+        let mut profiles = self.read()?;
         upsert_profile(&mut profiles, profile);
         self.write(&profiles)
     }
 
     pub fn delete(&self, profile_id: &str) -> Result<(), AppError> {
-        let mut profiles = self.list()?;
+        let _lock = self.lock()?;
+        let mut profiles = self.read()?;
         profiles.retain(|profile| profile.id != profile_id);
         self.write(&profiles)
     }
@@ -70,8 +84,50 @@ impl ProfileStore {
     fn write(&self, profiles: &[ConnectionProfile]) -> Result<(), AppError> {
         let content = serde_json::to_string_pretty(profiles)
             .map_err(|error| AppError::new(ErrorCode::Storage, error.to_string()))?;
-        fs::write(&self.profile_file, content).map_err(AppError::from)?;
-        restrict_profile_file(&self.profile_file)
+        let (temporary, mut file) = PendingWrite::create(&self.profile_file)?;
+        // Apply the ACL before writing sensitive metadata, and before committing.
+        // Any error up to rename leaves the previous profile file untouched.
+        restrict_profile_file(&temporary.0)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary.0, &self.profile_file).map_err(AppError::from)
+    }
+
+    fn lock(&self) -> Result<File, AppError> {
+        // Lock a stable sidecar: the profile file itself is replaced on every save.
+        // Keep this file in place so different store instances/processes share it.
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.profile_file.with_added_extension("lock"))?;
+        lock.lock()?;
+        Ok(lock)
+    }
+}
+
+struct PendingWrite(PathBuf);
+
+impl PendingWrite {
+    fn create(destination: &Path) -> Result<(Self, File), AppError> {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let path = destination.with_added_extension(format!("{}.{id}.tmp", std::process::id()));
+            match File::create_new(&path) {
+                Ok(file) => return Ok((Self(path), file)),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+}
+
+impl Drop for PendingWrite {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
 }
 
@@ -184,7 +240,8 @@ mod tests {
 
         store.delete("one").unwrap();
         assert_eq!(store.list().unwrap().len(), 1);
-        fs::remove_file(file).unwrap();
+        fs::remove_file(&file).unwrap();
+        fs::remove_file(file.with_added_extension("lock")).unwrap();
     }
 
     #[test]

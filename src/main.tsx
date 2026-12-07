@@ -1,6 +1,12 @@
 import { errorMessage } from "./app/errors";
 import type { FormEvent } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -19,6 +25,7 @@ import { TabBar } from "./components/app/TabBar";
 import { Panel } from "./components/ui/Panel";
 import { IconButton } from "./components/ui/IconButton";
 import { PrimaryButton } from "./components/ui/PrimaryButton";
+import { ProfileController } from "./app/profiles";
 import { parseTracing, type TracingRecord } from "./logging/tracing";
 import {
   defaultWorkspace,
@@ -46,27 +53,34 @@ const emptyProfile = (): Profile => ({
 });
 
 function App() {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profileController] = useState(() => new ProfileController());
+  const profileState = useSyncExternalStore(
+    profileController.subscribe,
+    profileController.getSnapshot,
+  );
+  const { profiles, ready: profilesReady } = profileState;
   const [tabs, setTabs] = useState<Tab[]>(defaultWorkspace().tabs);
   const [activeId, setActiveId] = useState(defaultWorkspace().activeId);
   const [selectedId, setSelectedId] = useState(defaultWorkspace().selectedId);
   const [browserWorkspaces, setBrowserWorkspaces] = useState<
     Partial<Record<string, BrowserWorkspace>>
   >({});
-  const [profilesReady, setProfilesReady] = useState(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  const profilesBusy =
+    !profilesReady ||
+    !workspaceReady ||
+    profileState.loading ||
+    profileState.pending !== null;
   const workspaceRestored = useRef(false);
   const [notice, setNotice] = useState(
     "서버를 선택하고 ‘폴더 열기’를 눌러 원격 파일을 확인하세요.",
   );
   const [dialog, setDialog] = useState(false);
   const [draft, setDraft] = useState(emptyProfile);
+  const [saveError, setSaveError] = useState<string | null>(null);
   useEffect(() => {
-    invoke<Profile[]>("list_profiles")
-      .then((saved) => saved.length && setProfiles(saved))
-      .catch(() => undefined)
-      .finally(() => setProfilesReady(true));
-  }, []);
+    void profileController.load();
+  }, [profileController]);
   useEffect(() => {
     if (!profilesReady || workspaceRestored.current) return;
     workspaceRestored.current = true;
@@ -114,7 +128,6 @@ function App() {
     },
     [],
   );
-  const active = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   function openProfile(profile: Profile) {
     setSelectedId(profile.id);
     const found = tabs.find((tab) => tab.profileId === profile.id);
@@ -157,20 +170,31 @@ function App() {
     if (!found) setTabs((all) => [...all, { id: "analysis", title: "분석" }]);
     setActiveId("analysis");
   }
-  function removeProfile(profile: Profile) {
+  async function removeProfile(profile: Profile) {
+    if (profilesBusy) return;
     if (!window.confirm(`저장된 세션 “${profile.name}”을 삭제할까요?`)) return;
-    setProfiles((all) => all.filter((item) => item.id !== profile.id));
+    setNotice(`${profile.name} 세션을 삭제하는 중입니다…`);
+    if (!(await profileController.remove(profile.id))) {
+      setNotice(
+        profileController.getSnapshot().mutationError ??
+          "세션 삭제를 저장하지 못했습니다.",
+      );
+      return;
+    }
     setTabs((all) => all.filter((tab) => tab.profileId !== profile.id));
     setBrowserWorkspaces((all) => {
       const remaining = { ...all };
       delete remaining[profile.id];
       return remaining;
     });
-    if (selectedId === profile.id) setSelectedId("");
-    if (active.profileId === profile.id) setActiveId("home");
-    invoke("delete_profile", { profileId: profile.id })
-      .then(() => setNotice(`${profile.name} 세션을 삭제했습니다.`))
-      .catch(() => setNotice("세션 삭제를 저장하지 못했습니다."));
+    setSelectedId((current) => (current === profile.id ? "" : current));
+    setActiveId((current) =>
+      current === `server-${profile.id}` ||
+      tabs.some((tab) => tab.id === current && tab.profileId === profile.id)
+        ? "home"
+        : current,
+    );
+    setNotice(`${profile.name} 세션을 삭제했습니다.`);
   }
   async function check(profile: Profile) {
     setNotice("SSH 인증을 확인하는 중입니다…");
@@ -187,16 +211,21 @@ function App() {
       setNotice(errorMessage(error));
     }
   }
-  function save(event: FormEvent) {
+  async function save(event: FormEvent) {
     event.preventDefault();
+    if (profilesBusy) return;
+    setSaveError(null);
     if (!draft.name || !draft.host || !draft.username) {
-      setNotice("세션 이름, 호스트, 사용자 이름을 입력하세요.");
+      setSaveError("세션 이름, 호스트, 사용자 이름을 입력하세요.");
       return;
     }
-    setProfiles((all) => [...all, draft]);
-    invoke("save_profile", { profile: draft }).catch(() =>
-      setNotice("프로필 저장에 실패했습니다."),
-    );
+    if (!(await profileController.save(draft))) {
+      setSaveError(
+        profileController.getSnapshot().mutationError ??
+          "프로필 저장에 실패했습니다.",
+      );
+      return;
+    }
     setDialog(false);
     openProfile(draft);
     setDraft(emptyProfile());
@@ -210,7 +239,9 @@ function App() {
           <small>SFTP FILE BROWSER</small>
         </div>
         <PrimaryButton
+          disabled={profilesBusy}
           onClick={() => {
+            setSaveError(null);
             setDraft(emptyProfile());
             setDialog(true);
           }}
@@ -223,9 +254,12 @@ function App() {
         selectedId={selectedId}
         tabs={tabs}
         onOpenProfile={openProfile}
-        onRemoveProfile={removeProfile}
+        onRemoveProfile={(profile) => void removeProfile(profile)}
+        profilesBusy={profilesBusy}
         onCloseSession={closeSession}
         onNewSession={() => {
+          if (profilesBusy) return;
+          setSaveError(null);
           setDraft(emptyProfile());
           setDialog(true);
         }}
@@ -233,6 +267,24 @@ function App() {
         onAnalysis={openAnalysis}
       />
       <section className="flex min-h-0 min-w-0 flex-col">
+        {(profileState.loading || profileState.loadError !== null) && (
+          <div
+            role={profileState.loadError !== null ? "alert" : "status"}
+            className="flex items-center gap-3 border-b border-[#405565] bg-[#17222c] px-4 py-3 text-sm text-[#e6eef4]"
+          >
+            <span>
+              {profileState.loadError ?? "저장된 세션을 불러오는 중…"}
+            </span>
+            {profileState.loadError !== null && (
+              <PrimaryButton
+                disabled={profileState.loading}
+                onClick={() => void profileController.load()}
+              >
+                다시 시도
+              </PrimaryButton>
+            )}
+          </div>
+        )}
         <TabBar
           tabs={tabs}
           activeId={activeId}
@@ -284,8 +336,13 @@ function App() {
         <SessionDialog
           draft={draft}
           setDraft={setDraft}
-          close={() => setDialog(false)}
-          submit={save}
+          close={() => {
+            if (profileController.getSnapshot().pending !== "save")
+              setDialog(false);
+          }}
+          submit={(event) => void save(event)}
+          saving={profileState.pending === "save"}
+          error={saveError}
         />
       )}
     </main>
@@ -605,11 +662,15 @@ function SessionDialog({
   setDraft,
   close,
   submit,
+  saving,
+  error,
 }: {
   draft: Profile;
   setDraft: (profile: Profile) => void;
   close: () => void;
   submit: (event: FormEvent) => void;
+  saving: boolean;
+  error: string | null;
 }) {
   const update = (field: keyof Profile, value: string | number) =>
     setDraft({ ...draft, [field]: value });
@@ -630,8 +691,9 @@ function SessionDialog({
   return (
     <div className="absolute inset-0 z-10 grid place-items-center bg-[#070b0fc9]">
       <form
-        className="w-[490px] rounded-[9px] border border-[#405565] bg-[#17222c] p-5 shadow-[0_20px_70px_#000] [&>label]:mt-[14px] [&>label]:grid [&>label]:gap-1.5 [&>label]:text-[11px] [&>label]:text-[#9eb1c1] [&_input]:w-full [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[#3c5062] [&_input]:bg-[#101820] [&_input]:p-[9px] [&_input]:text-xs [&_input]:text-[#e6eef4] [&_input:focus]:border-[#55cda0]"
+        className="w-[490px] rounded-[9px] border border-[#405565] bg-[#17222c] p-5 shadow-[0_20px_70px_#000] [&_label]:mt-[14px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[11px] [&_label]:text-[#9eb1c1] [&_input]:w-full [&_input]:rounded-[5px] [&_input]:border [&_input]:border-[#3c5062] [&_input]:bg-[#101820] [&_input]:p-[9px] [&_input]:text-xs [&_input]:text-[#e6eef4] [&_input:focus]:border-[#55cda0]"
         onSubmit={submit}
+        aria-busy={saving}
       >
         <header className="mb-4 flex items-start justify-between [&_h2]:m-0 [&_h2]:text-lg [&_h2]:text-[#eff7fc]">
           <div>
@@ -641,66 +703,76 @@ function SessionDialog({
             <h2>원격 서버 추가</h2>
           </div>
           <IconButton
+            disabled={saving}
             className="text-[#91a5b6] hover:bg-transparent"
             onClick={close}
           >
             <X size={18} />
           </IconButton>
         </header>
-        <label>
-          세션 이름
-          <input
-            autoFocus
-            value={draft.name}
-            onChange={(e) => update("name", e.target.value)}
-          />
-        </label>
-        <div className="grid grid-cols-[1fr_110px] gap-3 [&_label]:mt-[14px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[11px] [&_label]:text-[#9eb1c1]">
+        <fieldset disabled={saving} className="contents">
           <label>
-            호스트
+            세션 이름
             <input
-              value={draft.host}
-              onChange={(e) => update("host", e.target.value)}
+              autoFocus
+              value={draft.name}
+              onChange={(e) => update("name", e.target.value)}
             />
           </label>
+          <div className="grid grid-cols-[1fr_110px] gap-3 [&_label]:mt-[14px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[11px] [&_label]:text-[#9eb1c1]">
+            <label>
+              호스트
+              <input
+                value={draft.host}
+                onChange={(e) => update("host", e.target.value)}
+              />
+            </label>
+            <label>
+              포트
+              <input
+                type="number"
+                value={draft.port}
+                onChange={(e) => update("port", Number(e.target.value))}
+              />
+            </label>
+          </div>
           <label>
-            포트
+            사용자 이름
             <input
-              type="number"
-              value={draft.port}
-              onChange={(e) => update("port", Number(e.target.value))}
+              value={draft.username}
+              onChange={(e) => update("username", e.target.value)}
             />
           </label>
-        </div>
-        <label>
-          사용자 이름
-          <input
-            value={draft.username}
-            onChange={(e) => update("username", e.target.value)}
-          />
-        </label>
-        <div className="mt-4 flex min-w-0 items-center gap-2 rounded-md border border-[#3c5062] bg-[#101820] p-2">
-          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap px-1 text-xs text-[#9eb1c1]">
-            {draft.privateKeyPath ?? "선택한 개인키가 없습니다."}
-          </span>
-          <button
-            className="flex flex-none items-center gap-1.5 rounded border border-[#3c695f] bg-[#17352e] px-2.5 py-1.5 text-[11px] font-bold text-[#78dfb5] hover:bg-[#21483e]"
-            type="button"
-            onClick={() => void chooseKey()}
-          >
-            <KeyRound size={14} /> 키 파일 선택
-          </button>
-        </div>
-        <footer className="mt-5 flex justify-end gap-2">
-          <button
-            className="border-0 bg-transparent px-[11px] py-2 text-[#9aafbf]"
-            type="button"
-            onClick={close}
-          >
-            취소
-          </button>
-          <PrimaryButton type="submit">저장하고 열기</PrimaryButton>
-        </footer>
+          <div className="mt-4 flex min-w-0 items-center gap-2 rounded-md border border-[#3c5062] bg-[#101820] p-2">
+            <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap px-1 text-xs text-[#9eb1c1]">
+              {draft.privateKeyPath ?? "선택한 개인키가 없습니다."}
+            </span>
+            <button
+              className="flex flex-none items-center gap-1.5 rounded border border-[#3c695f] bg-[#17352e] px-2.5 py-1.5 text-[11px] font-bold text-[#78dfb5] hover:bg-[#21483e]"
+              type="button"
+              onClick={() => void chooseKey()}
+            >
+              <KeyRound size={14} /> 키 파일 선택
+            </button>
+          </div>
+          <footer className="mt-5 flex justify-end gap-2">
+            <button
+              className="border-0 bg-transparent px-[11px] py-2 text-[#9aafbf]"
+              type="button"
+              onClick={close}
+            >
+              취소
+            </button>
+            <PrimaryButton type="submit">
+              {saving ? "저장 중…" : "저장하고 열기"}
+            </PrimaryButton>
+          </footer>
+        </fieldset>
+        {error !== null && (
+          <p role="alert" className="mt-3 text-sm text-[#ff9b94]">
+            {error}
+          </p>
+        )}
       </form>
     </div>
   );

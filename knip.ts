@@ -1,8 +1,8 @@
 import { defineConfig } from "knip/config";
 
 export default defineConfig({
-  entry: ["src/main.tsx", "vite.config.ts"],
-  project: ["src/**/*.{ts,tsx,css}", "vite.config.ts"],
+  entry: ["src/main.tsx!", "src/**/*.test.ts!", "vite.config.ts!"],
+  project: ["src/**/*.{ts,tsx,css}!", "vite.config.ts!"],
   include: [
     "dependencies",
     "unlisted",
@@ -31,11 +31,14 @@ export default defineConfig({
     type: true,
     interface: true,
   },
+  tags: ["-lintignore"],
   // Knip does not attribute these runtime/CSS-backed imports to the final
-  // Tauri entry graph, although workspace.ts and TerminalDock.tsx use them.
+  // Tauri entry graph, although the CSS pipeline, workspace.ts, and
+  // TerminalDock.tsx use them.
   ignoreDependencies: [
     "@tauri-apps/plugin-store",
     "@xterm/addon-fit",
     "@xterm/xterm",
+    "tailwindcss",
   ],
 });

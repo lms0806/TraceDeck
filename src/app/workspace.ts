@@ -47,6 +47,7 @@ function isBrowserWorkspace(value: unknown): value is BrowserWorkspace {
   );
 }
 
+/** @lintignore Tested directly by workspace.test.ts. */
 export function normalizeWorkspace(value: unknown): Workspace {
   if (value === null || typeof value !== "object") return defaultWorkspace();
   const saved = value as Partial<Workspace>;

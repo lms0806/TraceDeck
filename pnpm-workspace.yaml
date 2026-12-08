@@ -6,7 +6,7 @@ overrides:
 
 minimumReleaseAgeExclude:
   - knip@6.53.0
-  - lucide-react@1.88.0
+  - lucide-react@1.89.0
   - '@tauri-apps/api@2.13.0'
   - '@tauri-apps/cli-darwin-arm64@2.13.0'
   - '@tauri-apps/cli-darwin-x64@2.13.0'

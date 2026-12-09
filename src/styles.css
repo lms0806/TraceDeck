@@ -22,6 +22,22 @@
   stroke-width: 1.75;
 }
 
+.analysis-date-input {
+  color-scheme: dark;
+  min-width: 210px;
+  border: 1px solid #3c5062;
+  border-radius: 5px;
+  background: #101820;
+  color: #e6eef4;
+  padding: 8px;
+}
+
+.analysis-date-input::-webkit-calendar-picker-indicator {
+  display: block;
+  opacity: 1;
+  cursor: pointer;
+}
+
 body {
   margin: 0;
   min-width: 1024px;

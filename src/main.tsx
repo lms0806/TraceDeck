@@ -461,7 +461,7 @@ function App() {
         {tabs.some((tab) => tab.id === "analysis") && (
           <div
             className={
-              activeId === "analysis" ? "flex min-h-0 flex-1" : "hidden"
+              activeId === "analysis" ? "flex min-h-0 min-w-0 flex-1" : "hidden"
             }
           >
             <Analysis profiles={profiles} notify={setNotice} />
@@ -548,6 +548,14 @@ function Analysis({
   const [records, setRecords] = useState<TracingRecord[]>([]);
   const [selectedLevels, setSelectedLevels] = useState<string[]>([]);
   const [scanning, setScanning] = useState(false);
+  const [query, setQuery] = useState("");
+  const [minute, setMinute] = useState("");
+  const [messageFilter, setMessageFilter] = useState("");
+  const [from, setFrom] = useState("");
+  const [until, setUntil] = useState("");
+  const [contextRecord, setContextRecord] = useState<TracingRecord | null>(
+    null,
+  );
   const profile = profiles.find((item) => item.id === profileId);
   const logFiles = entries.filter(
     (entry) => !entry.isDir && isLogFileName(entry.name),
@@ -559,9 +567,31 @@ function Analysis({
     },
     {},
   );
-  const visibleRecords = selectedLevels.length
-    ? records.filter((record) => selectedLevels.includes(record.level))
-    : records;
+  const visibleRecords = records.filter(
+    (record) =>
+      (!selectedLevels.length || selectedLevels.includes(record.level)) &&
+      (!query ||
+        `${record.target} ${record.message}`
+          .toLowerCase()
+          .includes(query.toLowerCase())) &&
+      (!minute || record.timestamp.startsWith(minute)) &&
+      (!messageFilter || record.message === messageFilter) &&
+      (!from || Date.parse(record.timestamp) >= Date.parse(from)) &&
+      (!until || Date.parse(record.timestamp) <= Date.parse(until)),
+  );
+  const timeline = new Map<string, number>();
+  const errors = new Map<string, { count: number; last: string }>();
+  for (const record of records) {
+    const time = record.timestamp.slice(0, 16);
+    timeline.set(time, (timeline.get(time) ?? 0) + 1);
+    if (record.level === "ERROR" || record.level === "WARN") {
+      const previous = errors.get(record.message);
+      errors.set(record.message, {
+        count: (previous?.count ?? 0) + 1,
+        last: record.timestamp,
+      });
+    }
+  }
   const targetCounts = visibleRecords.reduce<Record<string, number>>(
     (counts, record) => {
       counts[record.target] = (counts[record.target] ?? 0) + 1;
@@ -615,7 +645,7 @@ function Analysis({
   }
 
   return (
-    <section className="min-h-0 overflow-auto px-[30px] py-[26px]">
+    <section className="min-h-0 min-w-0 flex-1 overflow-auto px-[30px] py-[26px]">
       <header className="rounded-[9px] border border-[#355365] bg-[linear-gradient(120deg,#1e3f46,#192c39_65%)] px-6 py-[22px] [&_h1]:mb-2 [&_h1]:text-[23px] [&_h1]:text-white [&_p]:mb-[6px] [&_p]:text-[10px] [&_p]:font-extrabold [&_p]:tracking-[1.2px] [&_p]:text-[#59d6a5] [&_span]:text-xs [&_span]:text-[#a8bbc9]">
         <div>
           <p>TRACEDECK LOG ANALYSIS</p>
@@ -661,8 +691,8 @@ function Analysis({
           파일 찾기
         </PrimaryButton>
       </section>
-      <div className="grid grid-cols-[minmax(260px,0.65fr)_minmax(450px,1.35fr)] gap-4">
-        <Panel className="self-start [&>header]:items-center">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 min-[1400px]:grid-cols-[minmax(0,0.65fr)_minmax(0,1.35fr)]">
+        <Panel className="min-w-0 self-start [&>header]:items-center">
           <header>
             <h2>분석 대상 로그</h2>
             <span>{selected.length}개 선택</span>
@@ -673,28 +703,30 @@ function Analysis({
               안의 .log 및 회전 로그 파일을 체크해 여러 개 선택할 수 있습니다.
             </p>
           ) : (
-            logFiles.map((file) => (
-              <label
-                className="flex cursor-pointer gap-[9px] border-b border-[#293947] px-[3px] py-2.5 [&>input]:accent-[#50d3a1] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-[3px] [&_b]:overflow-hidden [&_b]:text-xs [&_b]:text-ellipsis [&_small]:overflow-hidden [&_small]:whitespace-nowrap [&_small]:text-ellipsis [&_small]:font-mono [&_small]:text-[10px] [&_small]:text-[#7c94a6]"
-                key={file.path}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(file.path)}
-                  onChange={(event) =>
-                    setSelected((items) =>
-                      event.target.checked
-                        ? [...items, file.path]
-                        : items.filter((item) => item !== file.path),
-                    )
-                  }
-                />
-                <span>
-                  <b>{file.name}</b>
-                  <small>{file.details}</small>
-                </span>
-              </label>
-            ))
+            <div className="max-h-[50vh] overflow-y-auto overflow-x-hidden">
+              {logFiles.map((file) => (
+                <label
+                  className="flex cursor-pointer gap-[9px] border-b border-[#293947] px-[3px] py-2.5 [&>input]:accent-[#50d3a1] [&>span]:grid [&>span]:min-w-0 [&>span]:flex-1 [&>span]:gap-[3px] [&_b]:overflow-hidden [&_b]:whitespace-nowrap [&_b]:text-xs [&_b]:text-ellipsis [&_small]:overflow-hidden [&_small]:whitespace-nowrap [&_small]:text-ellipsis [&_small]:font-mono [&_small]:text-[10px] [&_small]:text-[#7c94a6]"
+                  key={file.path}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(file.path)}
+                    onChange={(event) =>
+                      setSelected((items) =>
+                        event.target.checked
+                          ? [...items, file.path]
+                          : items.filter((item) => item !== file.path),
+                      )
+                    }
+                  />
+                  <span>
+                    <b>{file.name}</b>
+                    <small>{file.details}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
           )}
           <PrimaryButton
             className="mt-[14px]"
@@ -707,8 +739,135 @@ function Analysis({
             각 파일의 최신 5,000줄만 읽습니다.
           </small>
         </Panel>
-        <section className="analysis-results">
-          <div className="mb-4 flex flex-wrap gap-2.5">
+        <section className="analysis-results flex min-w-0 flex-col">
+          <Panel className="order-first mb-4">
+            <header>
+              <h2>검색·기간</h2>
+            </header>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <input
+                aria-label="분석 로그 검색"
+                className="bg-[#101820] p-2"
+                placeholder="메시지·코드 위치 검색"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <label>
+                시작{" "}
+                <input
+                  type="datetime-local"
+                  className="analysis-date-input"
+                  value={from}
+                  onChange={(event) => setFrom(event.target.value)}
+                />
+              </label>
+              <label>
+                종료{" "}
+                <input
+                  type="datetime-local"
+                  className="analysis-date-input"
+                  value={until}
+                  onChange={(event) => setUntil(event.target.value)}
+                />
+              </label>
+              <button
+                onClick={() => {
+                  setQuery("");
+                  setMinute("");
+                  setMessageFilter("");
+                  setFrom("");
+                  setUntil("");
+                  setSelectedLevels([]);
+                }}
+              >
+                필터 초기화
+              </button>
+            </div>
+            <p className="mt-2 text-xs">
+              기록 범위: {records[0]?.timestamp ?? "—"} ~{" "}
+              {records.at(-1)?.timestamp ?? "—"}
+            </p>
+          </Panel>
+          <Panel className="mb-4">
+            <header>
+              <h2>시간대별 발생량</h2>
+              <span>분 단위 · 클릭하여 필터</span>
+            </header>
+            <div className="max-h-60 overflow-auto">
+              {Array.from(timeline)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([time, count]) => (
+                  <button
+                    key={time}
+                    className={`mb-1 flex w-full justify-between p-2 text-xs ${minute === time ? "bg-[#225b49]" : "bg-[#17212b]"}`}
+                    onClick={() => setMinute(minute === time ? "" : time)}
+                  >
+                    <time>{time}</time>
+                    <span>{count}건</span>
+                  </button>
+                ))}
+            </div>
+          </Panel>
+          <Panel className="mb-4">
+            <header>
+              <h2>반복 오류·경고</h2>
+            </header>
+            <div className="max-h-60 overflow-auto">
+              {Array.from(errors)
+                .sort((a, b) => b[1].count - a[1].count)
+                .slice(0, 100)
+                .map(([message, group]) => (
+                  <button
+                    key={message}
+                    className="mb-1 block w-full break-all p-2 text-left text-xs hover:bg-[#225b49]"
+                    onClick={() =>
+                      setMessageFilter(messageFilter === message ? "" : message)
+                    }
+                  >
+                    {group.count}건 · 마지막 {group.last}
+                    <br />
+                    {message}
+                  </button>
+                ))}
+            </div>
+          </Panel>
+          {contextRecord && (
+            <Panel className="mb-4">
+              <header>
+                <h2>선택 로그 전후 문맥</h2>
+                <button onClick={() => setContextRecord(null)}>닫기</button>
+              </header>
+              <div className="max-h-80 overflow-auto font-mono text-xs">
+                {records
+                  .slice(
+                    Math.max(0, records.indexOf(contextRecord) - 5),
+                    records.indexOf(contextRecord) + 6,
+                  )
+                  .map((record, index) => (
+                    <div
+                      key={`${record.timestamp}-${index}`}
+                      className={`flex items-start gap-2 border-b border-[#293947] px-2 py-2 ${record === contextRecord ? "bg-[#263b4b] ring-1 ring-inset ring-[#50d3a1]" : ""}`}
+                    >
+                      <time className="shrink-0 text-[#7894aa]">
+                        {record.timestamp}
+                      </time>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${record.level === "ERROR" ? "bg-[#48272c] text-[#ff938c]" : record.level === "WARN" ? "bg-[#44391f] text-[#ffd47a]" : record.level === "INFO" ? "bg-[#153d32] text-[#78dba9]" : "bg-[#253344] text-[#9ac7ff]"}`}
+                      >
+                        {record.level}
+                      </span>
+                      <span className="min-w-0 whitespace-pre-wrap break-all text-[#d0e0ec]">
+                        <span className="text-[#89a1b2]">
+                          {record.target}:{" "}
+                        </span>
+                        {record.message}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </Panel>
+          )}
+          <div className="-order-2 mb-4 flex flex-wrap gap-2.5">
             <article className="min-w-[110px] rounded-lg border border-[#2d3d4c] bg-[#17212b] p-[13px] [&>span]:block [&>span]:text-[10px] [&>span]:font-bold [&>span]:text-[#90a4b5] [&>strong]:mt-[5px] [&>strong]:block [&>strong]:text-[21px] [&>strong]:text-[#e7f4fb]">
               <span>{selectedLevels.length ? "표시 로그" : "분석된 로그"}</span>
               <strong>{visibleRecords.length.toLocaleString()}</strong>
@@ -732,7 +891,7 @@ function Analysis({
             ))}
           </div>
           {selectedLevels.length > 0 && (
-            <div className="-mt-[7px] mb-4 flex items-center justify-between text-[11px] text-[#90bfae]">
+            <div className="-order-1 -mt-[7px] mb-4 flex items-center justify-between text-[11px] text-[#90bfae]">
               <span>{selectedLevels.join(", ")} 로그만 표시 중</span>
               <button
                 className="text-[11px] text-[#78dba9] underline"
@@ -768,15 +927,17 @@ function Analysis({
           {visibleRecords.length > 0 && (
             <Panel className="mb-4 [&>header]:items-center">
               <header>
-                <h2>최근 로그 예시</h2>
+                <h2>검색 결과 {visibleRecords.length}건 · 최신 200건 표시</h2>
               </header>
               {visibleRecords
-                .slice(-20)
+                .slice(-200)
                 .reverse()
                 .map((record, index) => (
                   <div
                     className="grid grid-cols-[170px_52px_minmax(170px,0.7fr)_1.3fr] items-center gap-[9px] border-b border-[#293947] py-2 font-mono text-[10px] [&>code]:overflow-hidden [&>code]:whitespace-nowrap [&>code]:text-ellipsis [&>code]:text-[#a9c9dd] [&>span]:overflow-hidden [&>span]:whitespace-nowrap [&>span]:text-ellipsis [&>span]:text-[#c5d4df] [&>time]:text-[#7894aa]"
                     key={`${record.timestamp}-${index}`}
+                    onClick={() => setContextRecord(record)}
+                    title="클릭하여 앞뒤 로그 확인"
                   >
                     <time>{record.timestamp}</time>
                     <em

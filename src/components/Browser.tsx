@@ -13,8 +13,6 @@ import type { BrowserWorkspace } from "../app/workspace";
 import { useRemoteDirectory } from "./browser/useRemoteDirectory";
 import { useTailStream } from "./browser/useTailStream";
 import { useTerminalTabs } from "./browser/useTerminal";
-import { PrimaryButton } from "./ui/PrimaryButton";
-import { SecondaryButton } from "./ui/SecondaryButton";
 
 const TerminalDock = lazy(() =>
   import("./browser/TerminalDock").then(({ TerminalDock }) => ({
@@ -287,7 +285,7 @@ export function Browser({
             className={`rounded px-[9px] py-[7px] ${view === "files" ? "bg-[#263b4b] text-white" : "text-[#9fb2c2] hover:bg-[#263746]"}`}
             onClick={() => setView("files")}
           >
-            파일
+            로그
           </button>
           <button
             className={`flex items-center gap-1 rounded px-[9px] py-[7px] ${view === "terminal" ? "bg-[#263b4b] text-white" : "text-[#9fb2c2] hover:bg-[#263746]"}`}
@@ -312,10 +310,6 @@ export function Browser({
                 terminal={terminal}
                 expanded
                 onClose={() => setView("files")}
-                onToggleExpanded={() => {
-                  setView("files");
-                  setShowTerminalDock(true);
-                }}
                 terminalTabs={terminals.sessions}
                 activeTerminalKey={terminals.activeKey}
                 onSelectTerminal={terminals.setActiveKey}
@@ -327,76 +321,17 @@ export function Browser({
         )
       ) : (
         <>
-          <div className="flex items-center gap-2 border-b border-[#293846] bg-[#18232e] px-[14px] py-2.5">
-            <SecondaryButton
-              onClick={() => void directory.refresh()}
-              disabled={directory.loading}
-            >
-              새로고침
-            </SecondaryButton>
-            <label className="flex flex-1 items-center gap-2 text-[11px] text-[#8ba1b4]">
-              <span>원격 경로</span>
-              <input
-                className="min-w-0 flex-1 rounded border border-[#3a5061] bg-[#101820] px-[9px] py-[7px] text-[#e8f0f5]"
-                value={directory.path}
-                onChange={(event) => directory.setPath(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter")
-                    void directory.load(directory.path, true);
-                }}
-              />
-            </label>
-            <PrimaryButton
-              onClick={() => void directory.load(directory.path, true)}
-              disabled={directory.loading}
-            >
-              {directory.loading ? "불러오는 중…" : "폴더 열기"}
-            </PrimaryButton>
-            <SecondaryButton onClick={() => setShowTerminalDock(true)}>
-              <Terminal size={16} /> 하단 터미널
-            </SecondaryButton>
-          </div>
-          <FileList
-            key={directory.path}
-            onOpenFiles={(entries) => {
-              setShowTerminalDock(false);
-              void (async () => {
-                for (const entry of entries.filter((item) => !item.isDir))
-                  await tail.openFile(entry);
-              })();
-            }}
-            onDeleteEntries={(entries) => void deleteEntries(entries)}
-            entries={directory.entries}
-            loaded={directory.loaded}
-            loading={directory.loading}
-            onOpenDirectory={(path) => void directory.load(path, true)}
-            onOpenParent={directory.parent}
-            canOpenParent={directory.canOpenParent}
-            onOpenFile={(entry) => {
-              setShowTerminalDock(false);
-              void tail.openFile(entry);
-            }}
-            onDeleteEntry={(entry) => void deleteEntry(entry)}
-            onRenameEntry={(entry) => void renameEntry(entry)}
-            onCreateFile={() => void createEntry("file")}
-            onCreateDirectory={() => void createEntry("directory")}
-          />
           {showTerminalDock && terminal !== undefined ? (
-            <div className="flex min-h-0 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col">
               <Suspense fallback={<TerminalLoading />}>
                 <TerminalDock
                   key={terminals.activeKey}
                   terminal={terminal}
+                  expanded
                   onClose={() => setShowTerminalDock(false)}
-                  onToggleExpanded={() => {
-                    setShowTerminalDock(false);
-                    setView("terminal");
-                  }}
                   logPath={tail.activeLog?.path}
                   logTabLabel={logTabLabel}
                   isLogSplit={hasLogSplit}
-                  height={dockHeight}
-                  onHeightChange={setDockHeight}
                   onShowLog={
                     tail.activeLog
                       ? () => setShowTerminalDock(false)
@@ -412,6 +347,7 @@ export function Browser({
             </div>
           ) : tail.activeLog ? (
             <LogDock
+              expanded
               logs={tail.logs}
               activeLogId={tail.activeLog.id}
               splitLogIds={splitLogIds}
@@ -423,7 +359,11 @@ export function Browser({
               height={dockHeight}
               onHeightChange={setDockHeight}
             />
-          ) : null}
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-sm text-[#89a1b2]">
+              좌측 SSH Browser에서 파일을 더블클릭하세요.
+            </div>
+          )}
         </>
       )}
       <RemoteStatus profile={profile} active={active} />

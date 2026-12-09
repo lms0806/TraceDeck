@@ -262,6 +262,7 @@ export function LogDock({
   onPopoutLog,
   onOpenTerminal,
   height,
+  expanded = false,
   onHeightChange,
 }: {
   logs: LogTab[];
@@ -273,6 +274,7 @@ export function LogDock({
   onPopoutLog: (id: string) => void;
   onOpenTerminal: () => void;
   height: number;
+  expanded?: boolean;
   onHeightChange: (height: number) => void;
 }) {
   const preview = logs.find((log) => log.id === activeLogId);
@@ -403,13 +405,15 @@ export function LogDock({
 
   return (
     <section
-      className={`file-preview-dock relative flex min-h-[150px] max-h-[75vh] flex-none flex-col overflow-hidden border-t-[3px] border-[#3a5264] bg-[#0d141b] ${
+      className={`file-preview-dock relative flex ${expanded ? "min-h-0 flex-1" : "min-h-[150px] max-h-[75vh] flex-none"} flex-col overflow-hidden border-t-[3px] border-[#3a5264] bg-[#0d141b] ${
         dropSide ? "ring-2 ring-inset ring-[#50d3a1]" : ""
       }`}
       ref={dockRef}
-      style={{ height }}
+      style={expanded ? undefined : { height }}
     >
-      <div className="dock-resize-handle" onPointerDown={beginResize} />
+      {!expanded && (
+        <div className="dock-resize-handle" onPointerDown={beginResize} />
+      )}
       <header className="flex h-[38px] items-center justify-between border-b border-[#293d4d] px-3 text-xs text-[#ccdce7]">
         <div className="flex min-w-0 items-center gap-1">
           {logs.map((log) => {

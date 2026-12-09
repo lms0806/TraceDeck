@@ -62,6 +62,8 @@ function App() {
     null,
   );
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(280);
+  const sidebarDrag = useRef<{ startX: number; width: number } | null>(null);
   const [profileController] = useState(() => new ProfileController());
   const profileState = useSyncExternalStore(
     profileController.subscribe,
@@ -243,10 +245,10 @@ function App() {
     <main
       className="relative grid h-screen grid-rows-[52px_1fr] bg-[#111820]"
       style={{
-        gridTemplateColumns: `${sidebarOpen ? "280px" : "0px"} minmax(0, 1fr)`,
+        gridTemplateColumns: `${sidebarOpen ? `${sidebarWidth}px` : "0px"} 6px minmax(0, 1fr)`,
       }}
     >
-      <header className="col-span-2 flex items-center gap-[18px] border-b border-[#293846] bg-[#18232e] px-4">
+      <header className="col-span-3 flex items-center gap-[18px] border-b border-[#293846] bg-[#18232e] px-4">
         <IconButton
           aria-label={
             sidebarOpen ? "세션 사이드바 접기" : "세션 사이드바 펼치기"
@@ -350,7 +352,59 @@ function App() {
           />
         </div>
       </aside>
-      <section className="col-start-2 row-start-2 flex min-h-0 min-w-0 flex-col">
+      <div
+        role="separator"
+        aria-label="사이드바 너비 조절"
+        aria-orientation="vertical"
+        aria-valuemin={0}
+        aria-valuemax={560}
+        aria-valuenow={sidebarOpen ? sidebarWidth : 0}
+        tabIndex={0}
+        title="드래그하여 너비 조절 · 왼쪽 끝으로 드래그하면 접기 · 더블클릭하여 복원"
+        className="col-start-2 row-start-2 z-10 touch-none cursor-col-resize bg-[#293846] outline-none hover:bg-[#50d3a1] focus-visible:bg-[#50d3a1]"
+        onDoubleClick={() => {
+          setSidebarWidth(280);
+          setSidebarOpen(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const width =
+            (sidebarOpen ? sidebarWidth : 0) +
+            (event.key === "ArrowLeft" ? -20 : 20);
+          setSidebarOpen(width > 160 || event.key === "ArrowRight");
+          setSidebarWidth(Math.max(180, Math.min(560, width)));
+        }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          sidebarDrag.current = {
+            startX: event.clientX,
+            width: sidebarOpen ? sidebarWidth : 0,
+          };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const drag = sidebarDrag.current;
+          if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId))
+            return;
+          const width = drag.width + event.clientX - drag.startX;
+          setSidebarOpen(width > 80);
+          if (width > 80)
+            setSidebarWidth(
+              Math.max(180, Math.min(560, window.innerWidth * 0.6, width)),
+            );
+        }}
+        onPointerUp={(event) => {
+          sidebarDrag.current = null;
+          if (event.currentTarget.hasPointerCapture(event.pointerId))
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onLostPointerCapture={() => {
+          sidebarDrag.current = null;
+        }}
+      />
+      <section className="col-start-3 row-start-2 flex min-h-0 min-w-0 flex-col">
         {(profileState.loading || profileState.loadError !== null) && (
           <div
             role={profileState.loadError !== null ? "alert" : "status"}

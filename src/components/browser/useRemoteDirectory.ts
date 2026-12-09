@@ -67,6 +67,9 @@ export function useRemoteDirectory(
       }
       directoryCache.current.set(next, { entries: result, readAt: Date.now() });
       setPath(next);
+      // Restoring a directory uses a silent request too. A successful initial
+      // read must still enable navigation and subsequent background refreshes.
+      setLoaded(true);
       if (!silent)
         notify(`${next} 폴더에서 ${result.length}개 항목을 읽었습니다.`);
     } catch (error) {

@@ -55,6 +55,12 @@ const emptyProfile = (): Profile => ({
 });
 
 function App() {
+  const [sidebarTab, setSidebarTab] = useState<"sessions" | "files">(
+    "sessions",
+  );
+  const [sshBrowserHost, setSshBrowserHost] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [profileController] = useState(() => new ProfileController());
   const profileState = useSyncExternalStore(
@@ -237,9 +243,7 @@ function App() {
     <main
       className="relative grid h-screen grid-rows-[52px_1fr] bg-[#111820]"
       style={{
-        gridTemplateColumns: sidebarOpen
-          ? "280px minmax(0, 1fr)"
-          : "0px minmax(0, 1fr)",
+        gridTemplateColumns: `${sidebarOpen ? "280px" : "0px"} minmax(0, 1fr)`,
       }}
     >
       <header className="col-span-2 flex items-center gap-[18px] border-b border-[#293846] bg-[#18232e] px-4">
@@ -273,31 +277,79 @@ function App() {
           <AppWindowPlus aria-hidden="true" size={16} /> 새 세션
         </PrimaryButton>
       </header>
-      <div
+      <aside
         className={
           sidebarOpen
-            ? "row-start-2 flex min-h-0 flex-col overflow-hidden"
+            ? "col-start-1 row-start-2 flex min-h-0 flex-col overflow-hidden border-r border-[#293846] bg-[#151e28]"
             : "hidden"
         }
       >
-        <Sidebar
-          profiles={profiles}
-          selectedId={selectedId}
-          tabs={tabs}
-          onOpenProfile={openProfile}
-          onRemoveProfile={(profile) => void removeProfile(profile)}
-          profilesBusy={profilesBusy}
-          onCloseSession={closeSession}
-          onNewSession={() => {
-            if (profilesBusy) return;
-            setSaveError(null);
-            setDraft(emptyProfile());
-            setDialog(true);
-          }}
-          onHome={() => setActiveId("home")}
-          onAnalysis={openAnalysis}
-        />
-      </div>
+        <header
+          className="flex border-b border-[#293846] text-xs text-[#b8c8d4]"
+          role="tablist"
+          aria-label="사이드바"
+        >
+          {(["sessions", "files"] as const).map((tab) => (
+            <button
+              key={tab}
+              id={`sidebar-tab-${tab}`}
+              role="tab"
+              aria-selected={sidebarTab === tab}
+              aria-controls={`sidebar-panel-${tab}`}
+              className={`flex-1 border-b-2 p-3 ${sidebarTab === tab ? "border-[#50d3a1] bg-[#20313d] text-white" : "border-transparent hover:bg-[#20313d]"}`}
+              onClick={() => setSidebarTab(tab)}
+            >
+              {tab === "sessions" ? "세션" : "SSH Browser"}
+            </button>
+          ))}
+        </header>
+        <div
+          id="sidebar-panel-files"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-files"
+          className={
+            sidebarTab === "files" ? "flex min-h-0 flex-1 flex-col" : "hidden"
+          }
+        >
+          <div ref={setSshBrowserHost} className="flex min-h-0 flex-1 flex-col">
+            {!tabs.some(
+              (tab) => tab.id === activeId && tab.profileId !== undefined,
+            ) && (
+              <p className="p-3 text-xs text-[#71899b]">
+                SSH 세션을 선택하세요.
+              </p>
+            )}
+          </div>
+        </div>
+        <div
+          id="sidebar-panel-sessions"
+          role="tabpanel"
+          aria-labelledby="sidebar-tab-sessions"
+          className={
+            sidebarTab === "sessions"
+              ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+              : "hidden"
+          }
+        >
+          <Sidebar
+            profiles={profiles}
+            selectedId={selectedId}
+            tabs={tabs}
+            onOpenProfile={openProfile}
+            onRemoveProfile={(profile) => void removeProfile(profile)}
+            profilesBusy={profilesBusy}
+            onCloseSession={closeSession}
+            onNewSession={() => {
+              if (profilesBusy) return;
+              setSaveError(null);
+              setDraft(emptyProfile());
+              setDialog(true);
+            }}
+            onHome={() => setActiveId("home")}
+            onAnalysis={openAnalysis}
+          />
+        </div>
+      </aside>
       <section className="col-start-2 row-start-2 flex min-h-0 min-w-0 flex-col">
         {(profileState.loading || profileState.loadError !== null) && (
           <div
@@ -338,6 +390,7 @@ function App() {
                 key={tab.id}
               >
                 <Browser
+                  explorerHost={tab.id === activeId ? sshBrowserHost : null}
                   profile={profile}
                   active={tab.id === activeId}
                   onCheck={() => void check(profile)}

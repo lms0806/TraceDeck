@@ -15,7 +15,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { RemoteEntry } from "./types";
 
@@ -71,6 +71,9 @@ export function FileList({
   onRenameEntry,
   onCreateFile,
   onCreateDirectory,
+  onOpenFiles,
+  onDeleteEntries,
+  compact = false,
 }: {
   entries: RemoteEntry[];
   loaded: boolean;
@@ -83,7 +86,16 @@ export function FileList({
   onRenameEntry: (entry: RemoteEntry) => void;
   onCreateFile: () => void;
   onCreateDirectory: () => void;
+  onOpenFiles: (entries: RemoteEntry[]) => void;
+  onDeleteEntries: (entries: RemoteEntry[]) => void;
+  compact?: boolean;
 }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const anchor = useRef(0);
+  const listRef = useRef<HTMLElement>(null);
+  const selectedEntries = entries.filter((entry) =>
+    selected.includes(entry.path),
+  );
   const [contextMenu, setContextMenu] = useState<{
     entry?: RemoteEntry;
     x: number;
@@ -92,10 +104,18 @@ export function FileList({
 
   return (
     <div
-      className="grid min-h-0 flex-1 grid-cols-[220px_1fr]"
+      className={
+        compact
+          ? "ssh-file-browser flex min-h-0 flex-1 flex-col"
+          : "grid min-h-0 flex-1 grid-cols-[220px_1fr]"
+      }
       onClick={() => setContextMenu(null)}
     >
-      <aside className="border-r border-[#293846] bg-[#151e28] p-[13px]">
+      <aside
+        className={
+          compact ? "hidden" : "border-r border-[#293846] bg-[#151e28] p-[13px]"
+        }
+      >
         <header className="mb-2.5 flex items-center gap-[7px] text-xs text-[#a9bdcc]">
           <FolderTree size={16} /> 위치
         </header>
@@ -116,7 +136,38 @@ export function FileList({
         </p>
       </aside>
       <section
+        ref={listRef}
         className="min-w-0 overflow-auto bg-[#111920]"
+        onPointerDown={(event) => {
+          if (
+            event.button !== 0 ||
+            (event.target as HTMLElement).closest("button")
+          )
+            return;
+          const startY = event.clientY;
+          const base = event.ctrlKey ? selected : [];
+          const move = (next: PointerEvent) => {
+            const paths = Array.from(
+              listRef.current?.querySelectorAll<HTMLElement>("[data-path]") ??
+                [],
+            )
+              .filter((row) => {
+                const bounds = row.getBoundingClientRect();
+                return (
+                  bounds.bottom >= Math.min(startY, next.clientY) &&
+                  bounds.top <= Math.max(startY, next.clientY)
+                );
+              })
+              .map((row) => row.dataset.path ?? "");
+            setSelected([...new Set([...base, ...paths])]);
+          };
+          const stop = () => {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", stop);
+          };
+          window.addEventListener("pointermove", move);
+          window.addEventListener("pointerup", stop, { once: true });
+        }}
         onContextMenu={(event) => {
           if ((event.target as HTMLElement).closest("[data-entry]")) return;
           event.preventDefault();
@@ -124,6 +175,24 @@ export function FileList({
         }}
       >
         <header className="border-b border-[#293846] px-[15px] py-2.5 text-[10px] tracking-[.7px] text-[#71879a]">
+          <div className="mb-2 flex items-center gap-3">
+            <span>
+              {selectedEntries.length}개 선택 · Ctrl/Shift 클릭 또는 빈 공간에서
+              드래그
+            </span>
+            <button
+              disabled={!selectedEntries.length}
+              onClick={() => onOpenFiles(selectedEntries)}
+            >
+              선택 파일 열기
+            </button>
+            <button
+              disabled={!selectedEntries.length}
+              onClick={() => onDeleteEntries(selectedEntries)}
+            >
+              선택 삭제
+            </button>
+          </div>
           <div className="grid grid-cols-[minmax(240px,1fr)_minmax(280px,1.4fr)] gap-[15px]">
             <span>이름</span>
             <span>권한 · 소유자 · 크기</span>
@@ -151,16 +220,45 @@ export function FileList({
             <strong>폴더가 비어 있거나 읽을 수 없습니다.</strong>
           </div>
         )}
-        {entries.map((entry) => (
+        {entries.map((entry, index) => (
           <button
             className="grid w-full grid-cols-[minmax(240px,1fr)_minmax(280px,1.4fr)] gap-[15px] border-0 border-b border-[#1e2b36] bg-transparent px-[15px] py-[9px] text-left text-[#cbd8e2] hover:bg-[#1b2a35] [&>span]:flex [&>span]:items-center [&>span]:gap-2 [&_b]:text-xs [&_b]:font-[550] [&_small]:overflow-hidden [&_small]:text-ellipsis [&_small]:whitespace-nowrap [&_small]:font-mono [&_small]:text-[10px] [&_small]:text-[#7c94a6]"
             key={entry.path}
             data-entry
-            onClick={() =>
+            data-path={entry.path}
+            style={{
+              backgroundColor: selected.includes(entry.path)
+                ? "#234b50"
+                : undefined,
+            }}
+            onClick={(event) => {
+              if (event.shiftKey) {
+                setSelected(
+                  entries
+                    .slice(
+                      Math.min(anchor.current, index),
+                      Math.max(anchor.current, index) + 1,
+                    )
+                    .map((item) => item.path),
+                );
+              } else if (event.ctrlKey || event.metaKey) {
+                setSelected((current) =>
+                  current.includes(entry.path)
+                    ? current.filter((path) => path !== entry.path)
+                    : [...current, entry.path],
+                );
+                anchor.current = index;
+              } else {
+                setSelected([entry.path]);
+                anchor.current = index;
+              }
+            }}
+            onDoubleClick={() =>
               entry.isDir ? onOpenDirectory(entry.path) : onOpenFile(entry)
             }
             onContextMenu={(event) => {
               event.preventDefault();
+              if (!selected.includes(entry.path)) setSelected([entry.path]);
               setContextMenu({
                 entry,
                 x: event.clientX,
@@ -190,6 +288,15 @@ export function FileList({
           {contextMenu.entry ? (
             <>
               <button
+                className="w-full px-2.5 py-2 text-left text-xs"
+                onClick={() => {
+                  onOpenFiles(selectedEntries);
+                  setContextMenu(null);
+                }}
+              >
+                선택 파일 열기
+              </button>
+              <button
                 className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-[#d6e4ed] hover:bg-[#294052]"
                 onClick={() => {
                   onRenameEntry(contextMenu.entry!);
@@ -202,7 +309,9 @@ export function FileList({
               <button
                 className="flex w-full items-center gap-2 rounded px-2.5 py-2 text-left text-xs text-[#ffaaa5] hover:bg-[#41272a]"
                 onClick={() => {
-                  onDeleteEntry(contextMenu.entry!);
+                  if (selectedEntries.length > 1)
+                    onDeleteEntries(selectedEntries);
+                  else onDeleteEntry(contextMenu.entry!);
                   setContextMenu(null);
                 }}
               >

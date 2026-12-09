@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
 
 import { FileList } from "./browser/FileList";
+import { createPortal } from "react-dom";
 import { LogDock } from "./browser/LogDock";
 import { RemoteStatus } from "./browser/RemoteStatus";
 import type { Profile } from "./browser/types";
@@ -37,6 +38,7 @@ export function Browser({
   onCloseSession,
   workspace,
   onWorkspaceChange,
+  explorerHost,
 }: {
   profile: Profile;
   active: boolean;
@@ -45,6 +47,7 @@ export function Browser({
   onCloseSession: () => void;
   workspace?: BrowserWorkspace;
   onWorkspaceChange: (workspace: BrowserWorkspace) => void;
+  explorerHost: HTMLElement | null;
 }) {
   const [view, setView] = useState<"files" | "terminal">(
     workspace?.view ?? "files",
@@ -152,6 +155,38 @@ export function Browser({
     }
   }
 
+  async function deleteEntries(entries: Parameters<typeof tail.openFile>[0][]) {
+    if (
+      !entries.length ||
+      !(await confirm(
+        `${entries.length}개 항목을 삭제할까요? 폴더는 비어 있을 때만 삭제됩니다.\n${entries.map((entry) => entry.name).join("\n")}\n이 작업은 되돌릴 수 없습니다.`,
+        {
+          title: "선택 항목 삭제",
+          kind: "warning",
+          okLabel: "삭제",
+          cancelLabel: "취소",
+        },
+      ))
+    )
+      return;
+    const failures: string[] = [];
+    for (const entry of entries) {
+      try {
+        await invoke("delete_remote_entry", {
+          profile,
+          path: entry.path,
+          isDirectory: entry.isDir,
+        });
+      } catch (error) {
+        failures.push(`${entry.name}: ${errorMessage(error)}`);
+      }
+    }
+    await directory.refresh();
+    notify(
+      `${entries.length - failures.length}개 삭제 완료${failures.length ? ` · 실패: ${failures.join(", ")}` : ""}`,
+    );
+  }
+
   async function renameEntry(entry: Parameters<typeof tail.openFile>[0]) {
     const newName = window.prompt("새 이름을 입력하세요.", entry.name)?.trim();
     if (newName === undefined || newName === "" || newName === entry.name)
@@ -187,6 +222,61 @@ export function Browser({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
+      {explorerHost &&
+        createPortal(
+          <>
+            <div className="p-2 text-xs text-[#b8c8d4]">
+              <strong>{profile.name}</strong>
+              <form
+                className="mt-2 flex gap-1"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void directory.load(directory.path, true);
+                }}
+              >
+                <input
+                  aria-label="SSH Browser 경로"
+                  className="min-w-0 flex-1 bg-[#101820] p-1"
+                  value={directory.path}
+                  onChange={(event) => directory.setPath(event.target.value)}
+                />
+                <button type="submit">이동</button>
+                <button type="button" onClick={() => void directory.refresh()}>
+                  ↻
+                </button>
+              </form>
+            </div>
+            <FileList
+              key={directory.path}
+              compact
+              entries={directory.entries}
+              loaded={directory.loaded}
+              loading={directory.loading}
+              onOpenDirectory={(path) => void directory.load(path, true)}
+              onOpenParent={directory.parent}
+              canOpenParent={directory.canOpenParent}
+              onOpenFile={(entry) => {
+                setView("files");
+                setShowTerminalDock(false);
+                void tail.openFile(entry);
+              }}
+              onOpenFiles={(entries) => {
+                setView("files");
+                setShowTerminalDock(false);
+                void (async () => {
+                  for (const entry of entries.filter((item) => !item.isDir))
+                    await tail.openFile(entry);
+                })();
+              }}
+              onDeleteEntry={(entry) => void deleteEntry(entry)}
+              onDeleteEntries={(entries) => void deleteEntries(entries)}
+              onRenameEntry={(entry) => void renameEntry(entry)}
+              onCreateFile={() => void createEntry("file")}
+              onCreateDirectory={() => void createEntry("directory")}
+            />
+          </>,
+          explorerHost,
+        )}
       <header className="flex h-12 items-center justify-between border-b border-[#293846] px-[18px] text-xs text-[#9fb2c2]">
         <div>
           <span className="mr-1.5 inline-block h-[7px] w-[7px] rounded-full bg-[#e5b662]" />{" "}
@@ -267,6 +357,15 @@ export function Browser({
             </SecondaryButton>
           </div>
           <FileList
+            key={directory.path}
+            onOpenFiles={(entries) => {
+              setShowTerminalDock(false);
+              void (async () => {
+                for (const entry of entries.filter((item) => !item.isDir))
+                  await tail.openFile(entry);
+              })();
+            }}
+            onDeleteEntries={(entries) => void deleteEntries(entries)}
             entries={directory.entries}
             loaded={directory.loaded}
             loading={directory.loading}

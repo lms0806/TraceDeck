@@ -68,3 +68,27 @@ button {
 .dock-resize-handle:active::after {
   background: #70d7ad;
 }
+.ssh-file-browser > section {
+  flex: 1;
+}
+.ssh-file-browser [data-entry],
+.ssh-file-browser section > button {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ssh-file-browser [data-entry] small,
+.ssh-file-browser section > button > small {
+  display: none;
+}
+.ssh-file-browser header > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ssh-file-browser header > div:last-child {
+  display: none;
+}
+.ssh-file-browser [data-entry] b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

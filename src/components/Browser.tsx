@@ -47,9 +47,9 @@ export function Browser({
   onWorkspaceChange: (workspace: BrowserWorkspace) => void;
   explorerHost: HTMLElement | null;
 }) {
-  const [view, setView] = useState<"files" | "terminal">(
-    workspace?.view ?? "files",
-  );
+  // Log tabs are not restored, so every newly mounted session starts with a
+  // terminal rather than restoring an empty log workspace.
+  const [view, setView] = useState<"files" | "terminal">("terminal");
   const [showTerminalDock, setShowTerminalDock] = useState(
     workspace?.showTerminalDock ?? false,
   );
@@ -302,7 +302,9 @@ export function Browser({
         </div>
       </header>
       {view === "terminal" ? (
-        terminal === undefined ? null : (
+        terminal === undefined ? (
+          <TerminalLoading />
+        ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <Suspense fallback={<TerminalLoading />}>
               <TerminalDock
@@ -310,6 +312,17 @@ export function Browser({
                 terminal={terminal}
                 expanded
                 onClose={() => setView("files")}
+                logPath={tail.activeLog?.path}
+                logTabLabel={logTabLabel}
+                isLogSplit={hasLogSplit}
+                onShowLog={
+                  tail.activeLog
+                    ? () => {
+                        setView("files");
+                        setShowTerminalDock(false);
+                      }
+                    : undefined
+                }
                 terminalTabs={terminals.sessions}
                 activeTerminalKey={terminals.activeKey}
                 onSelectTerminal={terminals.setActiveKey}

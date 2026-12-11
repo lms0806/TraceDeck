@@ -256,6 +256,8 @@ export function LogDock({
   logs,
   activeLogId,
   splitLogIds,
+  splitRatio,
+  setSplitRatio,
   onCloseLog,
   onSelectLog,
   onSplitLogIdsChange,
@@ -268,6 +270,8 @@ export function LogDock({
   logs: LogTab[];
   activeLogId: string;
   splitLogIds: [string, string] | null;
+  splitRatio: number;
+  setSplitRatio: (ratio: number | ((current: number) => number)) => void;
   onCloseLog: (id: string) => void;
   onSelectLog: (id: string) => void;
   onSplitLogIdsChange: (ids: [string, string] | null) => void;
@@ -279,7 +283,6 @@ export function LogDock({
 }) {
   const preview = logs.find((log) => log.id === activeLogId);
   const [dropSide, setDropSide] = useState<"left" | "right" | null>(null);
-  const [splitRatio, setSplitRatio] = useState(50);
   const splitContainer = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const draggedLogId = useRef<string | null>(null);

@@ -55,6 +55,7 @@ export function Browser({
   );
   const [dockHeight, setDockHeight] = useState(workspace?.dockHeight ?? 310);
   const [splitLogIds, setSplitLogIds] = useState<[string, string] | null>(null);
+  const [splitRatio, setSplitRatio] = useState(50);
   const directory = useRemoteDirectory(
     profile,
     active,
@@ -364,6 +365,8 @@ export function Browser({
               logs={tail.logs}
               activeLogId={tail.activeLog.id}
               splitLogIds={splitLogIds}
+              splitRatio={splitRatio}
+              setSplitRatio={setSplitRatio}
               onCloseLog={tail.closeLog}
               onSelectLog={tail.setActiveLogId}
               onSplitLogIdsChange={setSplitLogIds}

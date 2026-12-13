@@ -265,6 +265,7 @@ export function LogDock({
   onOpenTerminal,
   terminalTabs,
   onSelectTerminal,
+  onCloseTerminal,
   height,
   expanded = false,
   onHeightChange,
@@ -281,6 +282,7 @@ export function LogDock({
   onOpenTerminal: () => void;
   terminalTabs: { key: number }[];
   onSelectTerminal: (key: number) => void;
+  onCloseTerminal: (key: number) => void;
   height: number;
   expanded?: boolean;
   onHeightChange: (height: number) => void;
@@ -492,13 +494,21 @@ export function LogDock({
             );
           })}
           {terminalTabs.map((tab, index) => (
-            <button
+            <div
               key={tab.key}
-              className="shrink-0 rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
-              onClick={() => onSelectTerminal(tab.key)}
+              className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
             >
-              터미널 {index + 1}
-            </button>
+              <button onClick={() => onSelectTerminal(tab.key)}>
+                터미널 {index + 1}
+              </button>
+              <button
+                aria-label={`터미널 ${index + 1} 닫기`}
+                className="rounded p-0.5 hover:bg-[#405565]"
+                onClick={() => onCloseTerminal(tab.key)}
+              >
+                <X size={12} />
+              </button>
+            </div>
           ))}
           {terminalTabs.length === 0 && (
             <button

@@ -26,6 +26,7 @@ export function TerminalDock({
   logTabLabel,
   isLogSplit = false,
   onShowLog,
+  onCloseLog,
   height,
   onHeightChange,
   expanded = false,
@@ -42,6 +43,7 @@ export function TerminalDock({
   logTabLabel?: string;
   isLogSplit?: boolean;
   onShowLog?: () => void;
+  onCloseLog?: () => void;
   height?: number;
   onHeightChange?: (height: number) => void;
   expanded?: boolean;
@@ -183,20 +185,31 @@ export function TerminalDock({
       <header className="flex h-[38px] items-center justify-between border-b border-[#293d4d] px-3 text-xs text-[#ccdce7]">
         <div className="flex min-w-0 items-center gap-1">
           {logPath !== undefined && onShowLog !== undefined && (
-            <button
-              className="flex min-w-0 items-center gap-1 rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
-              onClick={onShowLog}
-            >
-              {isLogSplit ? <Columns2 size={16} /> : <File size={16} />}
-              <span className="max-w-[260px] overflow-hidden text-ellipsis whitespace-nowrap">
-                {logTabLabel ?? logPath}
-              </span>
-              {isLogSplit && (
-                <small className="rounded-sm bg-[#174b3b] px-[5px] py-0.5 text-[10px] text-[#a6ffce]">
-                  분할
-                </small>
+            <div className="flex min-w-0 items-center gap-1">
+              <button
+                className="flex min-w-0 items-center gap-1 rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
+                onClick={onShowLog}
+              >
+                {isLogSplit ? <Columns2 size={16} /> : <File size={16} />}
+                <span className="max-w-[260px] overflow-hidden text-ellipsis whitespace-nowrap">
+                  {logTabLabel ?? logPath}
+                </span>
+                {isLogSplit && (
+                  <small className="rounded-sm bg-[#174b3b] px-[5px] py-0.5 text-[10px] text-[#a6ffce]">
+                    분할
+                  </small>
+                )}
+              </button>
+              {onCloseLog && (
+                <button
+                  aria-label="로그 탭 닫기"
+                  className="shrink-0 rounded p-0.5 text-[#9fb2c2] hover:bg-[#405565]"
+                  onClick={onCloseLog}
+                >
+                  <X size={12} />
+                </button>
               )}
-            </button>
+            </div>
           )}
           {terminalTabs === undefined ? (
             <span className="flex items-center gap-[7px] rounded bg-[#263b4b] px-2 py-1 text-[#f1f7fb]">

@@ -316,6 +316,10 @@ export function Browser({
                 logPath={tail.activeLog?.path}
                 logTabLabel={logTabLabel}
                 isLogSplit={hasLogSplit}
+                onCloseLog={() => {
+                  if (hasLogSplit) setSplitLogIds(null);
+                  else if (tail.activeLog) tail.closeLog(tail.activeLog.id);
+                }}
                 onShowLog={
                   tail.activeLog
                     ? () => {
@@ -346,6 +350,10 @@ export function Browser({
                   logPath={tail.activeLog?.path}
                   logTabLabel={logTabLabel}
                   isLogSplit={hasLogSplit}
+                  onCloseLog={() => {
+                    if (hasLogSplit) setSplitLogIds(null);
+                    else if (tail.activeLog) tail.closeLog(tail.activeLog.id);
+                  }}
                   onShowLog={
                     tail.activeLog
                       ? () => setShowTerminalDock(false)
@@ -373,6 +381,7 @@ export function Browser({
               onPopoutLog={(id) => void tail.popoutLog(id)}
               onOpenTerminal={() => setShowTerminalDock(true)}
               terminalTabs={terminals.sessions}
+              onCloseTerminal={closeTerminal}
               onSelectTerminal={(key) => {
                 terminals.setActiveKey(key);
                 setShowTerminalDock(true);

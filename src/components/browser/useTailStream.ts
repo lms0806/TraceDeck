@@ -178,10 +178,10 @@ export function useTailStream(profile: Profile) {
     const remaining = logsRef.current.filter((item) => item.id !== id);
     logsRef.current = remaining;
     setLogs(remaining);
-    if (activeLogId === id) {
-      if (remaining.length === 0) setActiveLogId(null);
-      else setActiveLogId(remaining[Math.max(0, index - 1)].id);
-    }
+    setActiveLogId((current) => {
+      if (current !== id) return current;
+      return remaining[Math.max(0, index - 1)]?.id ?? null;
+    });
   }
 
   async function popoutLog(id: string) {

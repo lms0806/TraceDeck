@@ -88,6 +88,19 @@ export function Browser({
     }
   }
 
+  function closeSplitLogs() {
+    if (splitLogIds === null) return;
+    for (const id of splitLogIds) tail.closeLog(id);
+    setSplitLogIds(null);
+    if (
+      tail.logs.every((log) => splitLogIds.includes(log.id)) &&
+      terminals.sessions.length > 0
+    ) {
+      setView("terminal");
+      setShowTerminalDock(false);
+    }
+  }
+
   useEffect(() => {
     if (!active) return;
     const handleShortcut = (event: KeyboardEvent) => {
@@ -317,7 +330,7 @@ export function Browser({
                 logTabLabel={logTabLabel}
                 isLogSplit={hasLogSplit}
                 onCloseLog={() => {
-                  if (hasLogSplit) setSplitLogIds(null);
+                  if (hasLogSplit) closeSplitLogs();
                   else if (tail.activeLog) tail.closeLog(tail.activeLog.id);
                 }}
                 onShowLog={
@@ -351,7 +364,7 @@ export function Browser({
                   logTabLabel={logTabLabel}
                   isLogSplit={hasLogSplit}
                   onCloseLog={() => {
-                    if (hasLogSplit) setSplitLogIds(null);
+                    if (hasLogSplit) closeSplitLogs();
                     else if (tail.activeLog) tail.closeLog(tail.activeLog.id);
                   }}
                   onShowLog={
@@ -376,6 +389,7 @@ export function Browser({
               splitRatio={splitRatio}
               setSplitRatio={setSplitRatio}
               onCloseLog={tail.closeLog}
+              onCloseSplitLogs={closeSplitLogs}
               onSelectLog={tail.setActiveLogId}
               onSplitLogIdsChange={setSplitLogIds}
               onPopoutLog={(id) => void tail.popoutLog(id)}

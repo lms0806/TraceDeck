@@ -259,6 +259,7 @@ export function LogDock({
   splitRatio,
   setSplitRatio,
   onCloseLog,
+  onCloseSplitLogs,
   onSelectLog,
   onSplitLogIdsChange,
   onPopoutLog,
@@ -276,6 +277,7 @@ export function LogDock({
   splitRatio: number;
   setSplitRatio: (ratio: number | ((current: number) => number)) => void;
   onCloseLog: (id: string) => void;
+  onCloseSplitLogs: () => void;
   onSelectLog: (id: string) => void;
   onSplitLogIdsChange: (ids: [string, string] | null) => void;
   onPopoutLog: (id: string) => void;
@@ -445,7 +447,7 @@ export function LogDock({
                   <button
                     aria-label="분할 보기 닫기"
                     className="shrink-0 rounded p-0.5 hover:bg-[#2c6653]"
-                    onClick={() => onSplitLogIdsChange(null)}
+                    onClick={onCloseSplitLogs}
                     type="button"
                   >
                     <X size={14} />

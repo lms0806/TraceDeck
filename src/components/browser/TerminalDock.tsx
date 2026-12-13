@@ -143,8 +143,23 @@ export function TerminalDock({
     if (terminal.output.startsWith(previous)) {
       xterm.write(terminal.output.slice(previous.length));
     } else {
-      xterm.reset();
-      xterm.write(terminal.output);
+      // The session keeps a bounded output buffer. Trimming its head is not a
+      // terminal reset: retain the rendered screen and append only new bytes.
+      const prefix = terminal.output.slice(0, 1024);
+      let overlap = prefix.length >= 1024 ? previous.lastIndexOf(prefix) : -1;
+      while (
+        overlap >= 0 &&
+        !terminal.output.startsWith(previous.slice(overlap))
+      ) {
+        overlap =
+          overlap === 0 ? -1 : previous.lastIndexOf(prefix, overlap - 1);
+      }
+      if (overlap >= 0) {
+        xterm.write(terminal.output.slice(previous.length - overlap));
+      } else {
+        xterm.reset();
+        xterm.write(terminal.output);
+      }
     }
     renderedOutput.current = terminal.output;
   }, [terminal.output]);

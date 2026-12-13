@@ -372,6 +372,11 @@ export function Browser({
               onSplitLogIdsChange={setSplitLogIds}
               onPopoutLog={(id) => void tail.popoutLog(id)}
               onOpenTerminal={() => setShowTerminalDock(true)}
+              terminalTabs={terminals.sessions}
+              onSelectTerminal={(key) => {
+                terminals.setActiveKey(key);
+                setShowTerminalDock(true);
+              }}
               height={dockHeight}
               onHeightChange={setDockHeight}
             />

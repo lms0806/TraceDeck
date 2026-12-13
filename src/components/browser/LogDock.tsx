@@ -263,6 +263,8 @@ export function LogDock({
   onSplitLogIdsChange,
   onPopoutLog,
   onOpenTerminal,
+  terminalTabs,
+  onSelectTerminal,
   height,
   expanded = false,
   onHeightChange,
@@ -277,6 +279,8 @@ export function LogDock({
   onSplitLogIdsChange: (ids: [string, string] | null) => void;
   onPopoutLog: (id: string) => void;
   onOpenTerminal: () => void;
+  terminalTabs: { key: number }[];
+  onSelectTerminal: (key: number) => void;
   height: number;
   expanded?: boolean;
   onHeightChange: (height: number) => void;
@@ -487,12 +491,23 @@ export function LogDock({
               </div>
             );
           })}
-          <button
-            className="rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
-            onClick={onOpenTerminal}
-          >
-            터미널
-          </button>
+          {terminalTabs.map((tab, index) => (
+            <button
+              key={tab.key}
+              className="shrink-0 rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
+              onClick={() => onSelectTerminal(tab.key)}
+            >
+              터미널 {index + 1}
+            </button>
+          ))}
+          {terminalTabs.length === 0 && (
+            <button
+              className="rounded px-2 py-1 text-[#9fb2c2] hover:bg-[#263746] hover:text-white"
+              onClick={onOpenTerminal}
+            >
+              터미널
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-1">
           <IconButton

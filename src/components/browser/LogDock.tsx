@@ -130,55 +130,6 @@ export function LogFilterBar({
 }
 
 export function AnsiLogContent({ content }: { content: string }) {
-  const host = useRef<HTMLSpanElement>(null);
-  const [viewport, setViewport] = useState({ top: 0, height: 600 });
-  const lines = useMemo(() => content.split("\n"), [content]);
-  const lineHeight = 20;
-  useLayoutEffect(() => {
-    const parent = host.current?.parentElement;
-    if (!parent) return;
-    parent.style.whiteSpace = "pre";
-    const update = () =>
-      setViewport({ top: parent.scrollTop, height: parent.clientHeight });
-    const observer = new ResizeObserver(update);
-    observer.observe(parent);
-    parent.addEventListener("scroll", update, { passive: true });
-    update();
-    return () => {
-      observer.disconnect();
-      parent.removeEventListener("scroll", update);
-    };
-  }, []);
-  const start = Math.max(0, Math.floor(viewport.top / lineHeight) - 10);
-  const end = Math.min(
-    lines.length,
-    start + Math.ceil(viewport.height / lineHeight) + 20,
-  );
-  return (
-    <span
-      ref={host}
-      style={{
-        display: "block",
-        height: lines.length * lineHeight,
-        position: "relative",
-      }}
-    >
-      <span
-        style={{
-          display: "block",
-          position: "absolute",
-          top: start * lineHeight,
-          minWidth: "100%",
-          lineHeight: `${lineHeight}px`,
-        }}
-      >
-        <VisibleAnsiLines content={lines.slice(start, end).join("\n")} />
-      </span>
-    </span>
-  );
-}
-
-function VisibleAnsiLines({ content }: { content: string }) {
   return (
     <>
       {content.split("\n").map((line, lineIndex) => {

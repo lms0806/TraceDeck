@@ -40,25 +40,6 @@ export function useTerminalTabs(profile: Profile, shouldConnect: boolean) {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending = new Map<number, string>();
-    const flush = () => {
-      timer = undefined;
-      const chunks = new Map(pending);
-      pending.clear();
-      setSessions((current) =>
-        current.map((session) => {
-          const chunk = chunks.get(session.key);
-          return chunk === undefined
-            ? session
-            : {
-                ...session,
-                output: `${session.output}${chunk}`.slice(-maxOutputLength),
-              };
-        }),
-      );
-    };
     void listen<TerminalChunk>("terminal-chunk", (event) => {
       const key = terminalKeys.current.get(event.payload.terminalId);
       if (key === undefined) {
@@ -70,23 +51,22 @@ export function useTerminalTabs(profile: Profile, shouldConnect: boolean) {
         );
         return;
       }
-      pending.set(
-        key,
-        `${pending.get(key) ?? ""}${event.payload.chunk}`.slice(
-          -maxOutputLength,
+      setSessions((current) =>
+        current.map((session) =>
+          session.key === key
+            ? {
+                ...session,
+                output: `${session.output}${event.payload.chunk}`.slice(
+                  -maxOutputLength,
+                ),
+              }
+            : session,
         ),
       );
-      timer ??= setTimeout(flush, 50);
     }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
+      unlisten = stop;
     });
-    return () => {
-      disposed = true;
-      unlisten?.();
-      if (timer !== undefined) clearTimeout(timer);
-      pending.clear();
-    };
+    return () => unlisten?.();
   }, []);
 
   const attachTerminal = useCallback((key: number, terminalId: number) => {

@@ -40,7 +40,7 @@ export function useTailStream(profile: Profile) {
           const chunk = pending.get(log.id);
           if (chunk === undefined) return log;
           const lines = `${log.content}${chunk}`.split("\n");
-          return { ...log, content: lines.slice(-2_000).join("\n") };
+          return { ...log, content: lines.slice(-1_000).join("\n") };
         }),
       );
     }
@@ -135,7 +135,7 @@ export function useTailStream(profile: Profile) {
           const lines = buffered.split("\n");
           return {
             ...log,
-            content: lines.slice(-2_000).join("\n"),
+            content: lines.slice(-1_000).join("\n"),
             streamId,
           };
         }),
@@ -145,9 +145,9 @@ export function useTailStream(profile: Profile) {
         current.map((log) =>
           log.id === id
             ? {
-                ...log,
-                content: `실시간 로그를 열지 못했습니다.\n${errorMessage(error)}`,
-              }
+              ...log,
+              content: `실시간 로그를 열지 못했습니다.\n${errorMessage(error)}`,
+            }
             : log,
         ),
       );

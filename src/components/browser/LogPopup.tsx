@@ -59,7 +59,7 @@ export function LogPopup({ label }: { label: string }) {
         const previous = receivedOwnChunk.current ? current.content : "";
         receivedOwnChunk.current = true;
         const lines = `${previous}${chunk}`.split("\n");
-        return { ...current, content: lines.slice(-2_000).join("\n") };
+        return { ...current, content: lines.slice(-1_000).join("\n") };
       });
     }
 

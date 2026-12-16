@@ -8,40 +8,40 @@ overrides:
 minimumReleaseAgeExclude:
   - knip@6.56.0
   - lucide-react@1.93.0
-  - '@tauri-apps/api@2.13.0'
-  - '@tauri-apps/cli-darwin-arm64@2.13.1'
-  - '@tauri-apps/cli-darwin-x64@2.13.1'
-  - '@tauri-apps/cli-linux-arm-gnueabihf@2.13.1'
-  - '@tauri-apps/cli-linux-arm64-gnu@2.13.1'
-  - '@tauri-apps/cli-linux-arm64-musl@2.13.1'
-  - '@tauri-apps/cli-linux-riscv64-gnu@2.13.1'
-  - '@tauri-apps/cli-linux-x64-gnu@2.13.1'
-  - '@tauri-apps/cli-linux-x64-musl@2.13.1'
-  - '@tauri-apps/cli-win32-arm64-msvc@2.13.1'
-  - '@tauri-apps/cli-win32-ia32-msvc@2.13.1'
-  - '@tauri-apps/cli-win32-x64-msvc@2.13.1'
-  - '@tauri-apps/cli@2.13.1'
-  - '@vitest/mocker@5.1.2'
-  - '@vitest/spy@5.1.2'
+  - "@tauri-apps/api@2.13.0"
+  - "@tauri-apps/cli-darwin-arm64@2.13.1"
+  - "@tauri-apps/cli-darwin-x64@2.13.1"
+  - "@tauri-apps/cli-linux-arm-gnueabihf@2.13.1"
+  - "@tauri-apps/cli-linux-arm64-gnu@2.13.1"
+  - "@tauri-apps/cli-linux-arm64-musl@2.13.1"
+  - "@tauri-apps/cli-linux-riscv64-gnu@2.13.1"
+  - "@tauri-apps/cli-linux-x64-gnu@2.13.1"
+  - "@tauri-apps/cli-linux-x64-musl@2.13.1"
+  - "@tauri-apps/cli-win32-arm64-msvc@2.13.1"
+  - "@tauri-apps/cli-win32-ia32-msvc@2.13.1"
+  - "@tauri-apps/cli-win32-x64-msvc@2.13.1"
+  - "@tauri-apps/cli@2.13.1"
+  - "@vitest/mocker@5.1.2"
+  - "@vitest/spy@5.1.2"
   - vitest@5.1.2
-  - '@typescript-eslint/eslint-plugin@8.76.0'
-  - '@typescript-eslint/parser@8.76.0'
-  - '@typescript-eslint/project-service@8.76.0'
-  - '@typescript-eslint/scope-manager@8.76.0'
-  - '@typescript-eslint/tsconfig-utils@8.76.0'
-  - '@typescript-eslint/type-utils@8.76.0'
-  - '@typescript-eslint/types@8.76.0'
-  - '@typescript-eslint/typescript-estree@8.76.0'
-  - '@typescript-eslint/utils@8.76.0'
-  - '@typescript-eslint/visitor-keys@8.76.0'
+  - "@typescript-eslint/eslint-plugin@8.76.0"
+  - "@typescript-eslint/parser@8.76.0"
+  - "@typescript-eslint/project-service@8.76.0"
+  - "@typescript-eslint/scope-manager@8.76.0"
+  - "@typescript-eslint/tsconfig-utils@8.76.0"
+  - "@typescript-eslint/type-utils@8.76.0"
+  - "@typescript-eslint/types@8.76.0"
+  - "@typescript-eslint/typescript-estree@8.76.0"
+  - "@typescript-eslint/utils@8.76.0"
+  - "@typescript-eslint/visitor-keys@8.76.0"
   - typescript-eslint@8.76.0
-  - '@types/react@19.3.4'
+  - "@types/react@19.3.4"
   - vite@8.4.4
-  - '@eslint/config-array@0.23.7'
+  - "@eslint/config-array@0.23.7"
   - eslint@10.17.0
-  - '@tauri-apps/plugin-dialog@2.9.0'
+  - "@tauri-apps/plugin-dialog@2.9.0"
   - globster@1.0.1
-  - '@vitejs/plugin-react@6.3.1'
+  - "@vitejs/plugin-react@6.3.1"
   - prettier@3.10.3
   - eslint-scope@9.1.3
 

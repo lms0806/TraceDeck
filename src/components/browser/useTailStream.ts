@@ -145,9 +145,9 @@ export function useTailStream(profile: Profile) {
         current.map((log) =>
           log.id === id
             ? {
-              ...log,
-              content: `실시간 로그를 열지 못했습니다.\n${errorMessage(error)}`,
-            }
+                ...log,
+                content: `실시간 로그를 열지 못했습니다.\n${errorMessage(error)}`,
+              }
             : log,
         ),
       );

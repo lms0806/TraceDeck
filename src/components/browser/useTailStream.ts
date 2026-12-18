@@ -40,7 +40,7 @@ export function useTailStream(profile: Profile) {
           const chunk = pending.get(log.id);
           if (chunk === undefined) return log;
           const lines = `${log.content}${chunk}`.split("\n");
-          return { ...log, content: lines.slice(-1_000).join("\n") };
+          return { ...log, content: lines.slice(-500).join("\n") };
         }),
       );
     }
@@ -135,7 +135,7 @@ export function useTailStream(profile: Profile) {
           const lines = buffered.split("\n");
           return {
             ...log,
-            content: lines.slice(-1_000).join("\n"),
+            content: lines.slice(-500).join("\n"),
             streamId,
           };
         }),

@@ -59,7 +59,7 @@ export function LogPopup({ label }: { label: string }) {
         const previous = receivedOwnChunk.current ? current.content : "";
         receivedOwnChunk.current = true;
         const lines = `${previous}${chunk}`.split("\n");
-        return { ...current, content: lines.slice(-1_000).join("\n") };
+        return { ...current, content: lines.slice(-500).join("\n") };
       });
     }
 
@@ -78,7 +78,10 @@ export function LogPopup({ label }: { label: string }) {
     async function startStream(snapshot: LogPopupSnapshot) {
       if (starting.current || streamId.current !== null) return;
       starting.current = true;
-      setLog(snapshot);
+      setLog({
+        ...snapshot,
+        content: snapshot.content.split("\n").slice(-500).join("\n"),
+      });
       try {
         const id = await invoke<number>("start_tail_stream", {
           profile: snapshot.profile,

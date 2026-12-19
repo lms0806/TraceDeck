@@ -55,6 +55,7 @@ export function filterLogContent(
           : null;
   return content
     .split("\n")
+    .slice(-500)
     .filter((line) => {
       const plainLine = withoutAnsi(line);
       return (
@@ -132,44 +133,49 @@ export function LogFilterBar({
 export function AnsiLogContent({ content }: { content: string }) {
   return (
     <>
-      {content.split("\n").map((line, lineIndex) => {
-        const segments: { text: string; style: CSSProperties }[] = [];
-        let cursor = 0;
-        let style: CSSProperties = { color: "#d0e0ec" };
-        // eslint-disable-next-line no-control-regex -- ANSI SGR sequences from terminal output.
-        const pattern = /\u001b\[([0-9;]*)m/g;
-        let match: RegExpExecArray | null;
-        while ((match = pattern.exec(line))) {
-          if (match.index > cursor)
-            segments.push({
-              text: line.slice(cursor, match.index),
-              style: { ...style },
-            });
-          for (const code of match[1] ? match[1].split(";").map(Number) : [0]) {
-            if (code === 0) style = { color: "#d0e0ec" };
-            else if (code === 1) style = { ...style, fontWeight: 700 };
-            else if (code === 2) style = { ...style, opacity: 0.65 };
-            else if (code === 22)
-              style = { ...style, fontWeight: "normal", opacity: 1 };
-            else if (code === 39) style = { ...style, color: "#d0e0ec" };
-            else if (ansiPalette[code])
-              style = { ...style, color: ansiPalette[code] };
+      {content
+        .split("\n")
+        .slice(-500)
+        .map((line, lineIndex) => {
+          const segments: { text: string; style: CSSProperties }[] = [];
+          let cursor = 0;
+          let style: CSSProperties = { color: "#d0e0ec" };
+          // eslint-disable-next-line no-control-regex -- ANSI SGR sequences from terminal output.
+          const pattern = /\u001b\[([0-9;]*)m/g;
+          let match: RegExpExecArray | null;
+          while ((match = pattern.exec(line))) {
+            if (match.index > cursor)
+              segments.push({
+                text: line.slice(cursor, match.index),
+                style: { ...style },
+              });
+            for (const code of match[1]
+              ? match[1].split(";").map(Number)
+              : [0]) {
+              if (code === 0) style = { color: "#d0e0ec" };
+              else if (code === 1) style = { ...style, fontWeight: 700 };
+              else if (code === 2) style = { ...style, opacity: 0.65 };
+              else if (code === 22)
+                style = { ...style, fontWeight: "normal", opacity: 1 };
+              else if (code === 39) style = { ...style, color: "#d0e0ec" };
+              else if (ansiPalette[code])
+                style = { ...style, color: ansiPalette[code] };
+            }
+            cursor = pattern.lastIndex;
           }
-          cursor = pattern.lastIndex;
-        }
-        if (cursor < line.length)
-          segments.push({ text: line.slice(cursor), style: { ...style } });
-        return (
-          <span key={`${lineIndex}-${line}`} className="ansi-line">
-            {segments.map((segment, index) => (
-              <span key={index} style={segment.style}>
-                {segment.text}
-              </span>
-            ))}
-            {"\n"}
-          </span>
-        );
-      })}
+          if (cursor < line.length)
+            segments.push({ text: line.slice(cursor), style: { ...style } });
+          return (
+            <span key={`${lineIndex}-${line}`} className="ansi-line">
+              {segments.map((segment, index) => (
+                <span key={index} style={segment.style}>
+                  {segment.text}
+                </span>
+              ))}
+              {"\n"}
+            </span>
+          );
+        })}
     </>
   );
 }

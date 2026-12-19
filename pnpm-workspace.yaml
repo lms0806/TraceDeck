@@ -6,7 +6,7 @@ overrides:
   semver: ^7.8.6
 
 minimumReleaseAgeExclude:
-  - knip@6.56.2
+  - knip@6.57.0
   - lucide-react@1.94.0
   - "@tauri-apps/api@2.13.0"
   - "@tauri-apps/cli-darwin-arm64@2.13.1"
@@ -40,7 +40,7 @@ minimumReleaseAgeExclude:
   - "@eslint/config-array@0.23.7"
   - eslint@10.17.0
   - "@tauri-apps/plugin-dialog@2.9.0"
-  - globster@1.0.1
+  - globster@1.0.2
   - "@vitejs/plugin-react@6.3.1"
   - prettier@3.10.3
   - eslint-scope@9.1.3

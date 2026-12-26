@@ -15,7 +15,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { RemoteEntry } from "./types";
 
@@ -93,6 +93,7 @@ export function FileList({
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef(0);
   const listRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const selectedEntries = entries.filter((entry) =>
     selected.includes(entry.path),
   );
@@ -101,6 +102,20 @@ export function FileList({
     x: number;
     y: number;
   } | null>(null);
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu || !contextMenu) return;
+    const position = () => {
+      const bounds = menu.getBoundingClientRect();
+      const margin = 8;
+      menu.style.left = `${Math.max(margin, Math.min(contextMenu.x, window.innerWidth - bounds.width - margin))}px`;
+      menu.style.top = `${Math.max(margin, Math.min(contextMenu.y, window.innerHeight - bounds.height - margin))}px`;
+    };
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, [contextMenu]);
 
   return (
     <div
@@ -281,7 +296,8 @@ export function FileList({
       </section>
       {contextMenu && (
         <div
-          className="fixed z-20 min-w-[132px] rounded-md border border-[#405565] bg-[#1a2631] p-1 shadow-[0_10px_25px_#0008]"
+          ref={menuRef}
+          className="fixed z-20 max-h-[calc(100vh-16px)] min-w-[132px] overflow-y-auto rounded-md border border-[#405565] bg-[#1a2631] p-1 shadow-[0_10px_25px_#0008]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(event) => event.stopPropagation()}
         >
